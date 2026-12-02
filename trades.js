@@ -407,6 +407,12 @@ SV.trades = (() => {
       const KIND = { Limit: 'Limit', 'Stop Market': 'Stop', 'Stop Limit': 'Stop limit', 'Take Profit Market': 'TP', 'Take Profit Limit': 'TP limit' };
       for (const o of ords) {
         const k = KIND[o.type] || o.type, val = o.sz * (o.limit || o.px);
+        const tp = /take profit/i.test(o.type), sl = !tp && /stop/i.test(o.type) && (o.reduce || o.tpsl);
+        if (tp || sl) {
+          const p = mine.find(x => x.side === (o.buy ? 'short' : 'long')), pnl = p ? (o.px - p.entry) * o.sz * (p.side === 'long' ? 1 : -1) : null;
+          lines.push({ role: 'ord', pl: D.candle.createPriceLine({ price: o.px, color: tp ? '#00c853' : '#ff1744', lineWidth: 2, lineStyle: 3, axisLabelVisible: true, title: `${tp ? 'TP' : 'SL'} ${qtyTxt(o.sz)}${pnl != null ? ' · ' + usd(pnl) : ''}` }) });
+          continue;
+        }
         lines.push({ role: 'ord', pl: D.candle.createPriceLine({ price: o.px, color: o.buy ? '#26a69a' : '#ef5350', lineWidth: 1, lineStyle: o.trigger ? 3 : 2, axisLabelVisible: true, title: `HL ${o.buy ? 'Alış' : 'Satış'} ${k} ${qtyTxt(o.sz)} · ${Math.round(val).toLocaleString('tr-TR')} $` }) });
       }
     }

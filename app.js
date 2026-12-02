@@ -501,6 +501,22 @@ const TFN = { '5m': '5d', '15m': '15d', '1h': '1s', '4h': '4s', '1d': '1G', '1w'
 const closedCount = () => { const n = bars.length; return n && Date.now() / 1000 < bars[n - 1].t + STEP[S.interval] ? n - 1 : n; };
 const htfPair = () => ({ '1M': htfRaw['1M'], '1w': htfRaw['1w'] });
 const pctTxt = x => `%${(x * 100).toFixed(0)}`;
+const hlPx = x => { const v = Math.abs(+x); if (!(v > 0)) return '0'; const d = Math.min(6, Math.max(0, 5 - (Math.floor(Math.log10(v)) + 1))); return String(+(+x).toFixed(d)); };
+const cpRow = (lbl, px, pr, cls = '') => { const h = hlPx(px); return `<tr class="${cls}"><th>${lbl}</th><td class="num cp" data-copy="${h}">${h.replace('.', ',')}</td><td class="num${pr == null ? '' : ' cp'}"${pr == null ? '' : ` data-copy="${pctTxt(pr)}"`}>${pr == null ? '' : pctTxt(pr)}</td></tr>`; };
+function copyText(t) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).then(() => true, () => copyOld(t));
+  return Promise.resolve(copyOld(t));
+}
+function copyOld(t) {
+  const ta = document.createElement('textarea');
+  ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  return ok;
+}
+const selIn = el => { const s = window.getSelection(); return !!s && !s.isCollapsed && s.rangeCount > 0 && el.contains(s.getRangeAt(0).commonAncestorContainer); };
 const usdTxt = x => `${x >= 0 ? '+' : '−'}${Math.abs(Math.round(x))} $`;
 let btcM = null, btcAt = 0;
 async function loadBtcMonthly() {
@@ -539,7 +555,7 @@ function scenCard(sc, key) {
   const doneTxt = '';
   const ck = { 0: 'Trend çizgisi' };
   const checks = sc.checks.map((c, k) => `<li class="${c.ok ? 'ok' : 'no'}" title="${c.text}">${c.ok ? '✓' : '✗'} ${c.market ? 'Piyasa yönünde' : ck[k]}</li>`).join('');
-  const row = (lbl, px, pr, cls = '') => `<tr class="${cls}"><th>${lbl}</th><td class="num">${SV.fmt(px)}</td><td class="num">${pr == null ? '' : pctTxt(pr)}</td></tr>`;
+  const row = cpRow;
   const split = st.tr != null ? ` Coin bölmesi (30 coin, iki yarı): ${pctTxt(st.tr)} / ${pctTxt(st.te)}.` : '';
   const here = h && h.n ? ` Bu grafiğin geçmişinde aynı tür ${h.n} işlem: +50 $ ${pctTxt((h.n - h.t[0]) / h.n)}, ortalama ${usdTxt(h.usd / h.n)}.` : '';
   return `<div class="plan ${key}${sc.state === 'triggered' && good ? ' good' : ''}">
@@ -570,7 +586,7 @@ function patCard(x) {
   const key = x.dir > 0 ? 'long' : 'short', lg = x.dir > 0, p = x.plan, st = x.stats, [stc, stt] = patStateTxt(x);
   const strong = SV.scen.strongSt(st), tr = x.kind === 'trend';
   const tier = strong ? '<span class="tier ok">Güçlü</span>' : `<span class="tier mid">Orta${st.n < 60 ? ' · az örnek' : ''}</span>`;
-  const row = (lbl, px, pr, cls = '') => `<tr class="${cls}"><th>${lbl}</th><td class="num">${SV.fmt(px)}</td><td class="num">${pr == null ? '' : pctTxt(pr)}</td></tr>`;
+  const row = cpRow;
   const mk = x.aligned == null ? '' : `<ul class="ck"><li class="${x.aligned ? 'ok' : 'no'}">${x.aligned ? '✓' : '✗'} Piyasa yönünde</li></ul>`;
   const live = x.state === 'triggered' || x.state === 'trying';
   return `<div class="plan ${key} pat${x.state === 'triggered' && strong ? ' good' : ''}">
@@ -600,7 +616,7 @@ function renderIdea() {
 }
 function renderIdeaInner() {
   const box = $('idea'), kb = $('kurIdea');
-  const both = (side, cards) => { box.innerHTML = side; kb.innerHTML = cards; };
+  const both = (side, cards) => { box.innerHTML = side; if (!selIn(kb)) { kb.innerHTML = cards; delete kb.dataset.h; } };
   if (!bars.length || !res || barsKey !== S.market + S.symbol + S.interval) { both('<p class="empty">Hesaplanıyor…</p>', '<p class="empty">Hesaplanıyor…</p>'); idea = null; return; }
   if (!res.ctx) { const m = '<p class="empty">—</p>'; both(marketBox() + m, m); idea = null; return; }
   if (!htfRaw['1M'] && !htfRaw['1w']) { both('<p class="empty">Üst zaman dilimi verisi yükleniyor…</p>', '<p class="empty">Üst zaman dilimi verisi yükleniyor…</p>'); idea = null; return; }
@@ -637,7 +653,8 @@ function renderIdeaInner() {
     return `<div class="kcol ${key}"><h4>${dir > 0 ? 'Long' : 'Short'} <span class="note">${items.filter(x => x.s >= 0).length}</span></h4>${items.map(x => x.h).join('')}</div>`;
   };
   const patNote = '';
-  kb.innerHTML = `${col('short', -1)}${col('long', 1)}${patNote}`;
+  const kh = `${col('short', -1)}${col('long', 1)}${patNote}`;
+  if (kh !== kb.dataset.h && !selIn(kb)) { kb.innerHTML = kh; kb.dataset.h = kh; }
   for (const d of [...box.querySelectorAll('details[data-k]'), ...kb.querySelectorAll('details[data-k]')]) if (openD.has(d.dataset.k)) d.open = true;
 }
 const notified = {};
@@ -727,6 +744,8 @@ $('notifyBtn').addEventListener('click', async () => {
 });
 
 const ideaClick = e => {
+  const cp = e.target.closest('[data-copy]');
+  if (cp && !selIn(cp.closest('table') || cp)) { copyText(cp.dataset.copy).then(ok => { if (!ok) return; cp.classList.remove('copied'); void cp.offsetWidth; cp.classList.add('copied'); setTimeout(() => cp.classList.remove('copied'), 900); }); return; }
   const og = e.target.closest('[data-oi]');
   if (og) { const i = +og.dataset.oi; chart.timeScale().setVisibleLogicalRange({ from: i - 120, to: i + 60 }); return; }
   const b = e.target.closest('[data-plan]');

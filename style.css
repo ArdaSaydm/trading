@@ -352,6 +352,8 @@ details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)
 .lvt tr.down th{color:var(--down)}
 .lvt td{text-align:right}
 .lvt td:last-child{font-weight:600}
+.lvt td.cp{cursor:pointer;user-select:text;border-radius:4px;transition:background .15s}
+.lvt td.cp.copied{background:color-mix(in srgb,var(--up) 30%,transparent)}
 .plan .meta{font-size:12px;color:var(--muted);margin:0 0 4px}
 .how{font-size:12px;color:var(--muted);margin:0 0 8px}
 .how summary{font-size:12px;font-weight:500;min-height:24px}
