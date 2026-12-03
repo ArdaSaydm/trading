@@ -3,7 +3,7 @@ await SV.store.init();
 const LWC = window.LightweightCharts;
 const $ = id => document.getElementById(id);
 const MKTN = { spot: 'Spot', futures: 'Vadeli', bist: 'BIST', cap: 'Gösterge' };
-const CAPS = { TOTAL: 'Toplam kripto piyasa değeri (milyar $)', TOTAL2: 'BTC hariç piyasa değeri (milyar $)', TOTAL3: 'BTC ve ETH hariç piyasa değeri (milyar $)', 'BTC.D': 'BTC dominansı', 'ETH.D': 'ETH dominansı', 'USDT.D': 'USDT dominansı', 'USDC.D': 'USDC dominansı', 'USDT.D+USDC.D': 'Stablecoin dominansı' };
+const CAPS = { TOTAL: 'Toplam kripto piyasa değeri (milyar $)', TOTAL2: 'BTC hariç piyasa değeri (milyar $)', TOTAL3: 'BTC ve ETH hariç piyasa değeri (milyar $)', 'BTC.D': 'BTC dominansı', 'ETH.D': 'ETH dominansı', 'USDT.D': 'USDT dominansı', 'USDC.D': 'USDC dominansı', 'USDT.D+USDC.D': 'Stablecoin dominansı', VIX: 'VIX volatilite endeksi' };
 const API = {
   spot:    { rest: ['https://api.binance.com/api/v3/klines', 'https://data-api.binance.vision/api/v3/klines'], ws: 'wss://stream.binance.com:9443/ws/' },
   futures: { rest: ['https://fapi.binance.com/fapi/v1/klines'], ws: 'wss://fstream.binance.com/ws/' }
@@ -138,7 +138,7 @@ function agg4(list, off) {
 }
 async function fetchYahoo(sym, iv, short) {
   const [i, full, part] = YI[iv];
-  const r = await fetch(`/api/yf?s=${encodeURIComponent(sym + '.IS')}&i=${i}&r=${short ? part : full}`);
+  const r = await fetch(`/api/yf?s=${encodeURIComponent(sym.startsWith('^') ? sym : sym + '.IS')}&i=${i}&r=${short ? part : full}`);
   if (r.status === 404 && !(await r.clone().json().catch(() => null))) throw Object.assign(new Error('Sunucu eski, baslat.bat yeniden başlatılmalı'), { fatal: true });
   if (r.status === 404 || r.status === 400) throw Object.assign(new Error('BIST\'te yok'), { fatal: true });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -167,6 +167,7 @@ async function cmc(q) {
 const spans = (from, to, span) => { const w = []; for (let b = to; b > from; b -= span) w.push([Math.max(from, b - span), b]); return w; };
 async function fetchCap(sym, iv, short) {
   if (!CAPS[sym]) throw Object.assign(new Error('Gösterge yok'), { fatal: true });
+  if (sym === 'VIX') return fetchYahoo('^VIX', iv, short);
   const [src, ss, cs] = CI[iv], now = Math.floor(Date.now() / 1000);
   const want = short ? 3 * 86400 + 4 * cs : src === '1d' ? now - 1367020800 : Math.min(8 * 1800 * ss, (S.depth + 60) * cs);
   const from = Math.max(1367020800, now - want);
@@ -347,7 +348,7 @@ function connectWs(my) {
   if (my !== wsToken) return;
   if (EXT[S.market]) {
     polling = true; lastMsg = Date.now();
-    setLive('on', S.market === 'bist' ? '15 dk gecikmeli' : 'CoinMarketCap · 1 dk');
+    setLive('on', S.market === 'bist' ? '15 dk gecikmeli' : S.symbol === 'VIX' ? 'Yahoo · 1 dk' : 'CoinMarketCap · 1 dk');
     pollTimer = setInterval(() => { lastMsg = Date.now(); poll(); }, 60000);
     return;
   }
@@ -1309,7 +1310,7 @@ SV.favs.init({ cur: () => ({ symbol: S.symbol, market: S.market, view: S.view })
   h.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--side'); SV.store.set('seviye.sagGenislik', null); });
   h.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); SV.store.set('seviye.sagGenislik', setW($('side').getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 30 : -30))); });
 })();
-SV.watch.init({ cur: () => ({ symbol: S.symbol, market: S.market, view: S.view, dom: S.dom }), go: (m, s) => go(m, s), dom: tv => { S.dom = tv; setView('dom'); }, kind: s => !!TRADFI[s] });
+SV.watch.init({ cur: () => ({ symbol: S.symbol, market: S.market, view: S.view, dom: S.dom }), go: (m, s) => go(m, s), dom: tv => { S.dom = tv; setView('dom'); }, kind: s => TRADFI[s] ? TRADFI[s].kind : '' });
 renderNotifyBtn();
 theme();
 syncUi();

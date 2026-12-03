@@ -9,28 +9,32 @@ SV.watch = (() => {
     'ETH.D': { tv: 'CRYPTOCAP:ETH.D', name: 'ETH dominansı', pct: true },
     'TOTAL': { tv: 'CRYPTOCAP:TOTAL', name: 'Toplam kripto piyasa değeri' },
     'TOTAL2': { tv: 'CRYPTOCAP:TOTAL2', name: 'BTC hariç piyasa değeri' },
-    'TOTAL3': { tv: 'CRYPTOCAP:TOTAL3', name: 'BTC ve ETH hariç piyasa değeri' }
+    'TOTAL3': { tv: 'CRYPTOCAP:TOTAL3', name: 'BTC ve ETH hariç piyasa değeri' },
+    'VIX': { tv: 'TVC:VIX', name: 'VIX volatilite endeksi' }
   };
   const SEED = ['USDT.D+USDC.D', 'USDT.D', 'BTC.D', 'TOTAL3', 'TOTAL'];
-  const GROUPS = [['ind', 'Göstergeler'], ['crypto', 'Kripto'], ['tradfi', 'Hisse ve emtia'], ['bist', 'BIST'], ['tv', 'Diğer']];
+  const GROUPS = [['ind', 'Göstergeler'], ['crypto', 'Kripto'], ['hisse', 'Hisse'], ['emtia', 'Emtia'], ['bist', 'BIST'], ['tv', 'Diğer']];
   const BIST0 = ['XU100', 'AKBNK', 'YKBNK', 'PGSUS', 'THYAO', 'MGROS', 'MAVI', 'MPARK'].map(x => 'BIST:' + x);
+  const CMD = { XAUUSDT: 'Altın', XAGUSDT: 'Gümüş', COPPERUSDT: 'Bakır', BZUSDT: 'Brent' };
+  const EXTRA0 = Object.keys(CMD).map(s => ({ k: 'b', s, m: 'futures', w: 1 }));
   let D = null, list = [], q = {}, timer = null, gAt = 0, adding = false, open = false;
   const $ = id => document.getElementById(id);
   const save = () => SV.store.set('seviye.izleme', list);
   const keyOf = x => x.k === 'b' ? x.m + ':' + x.s : x.id;
   const bist = x => x.k === 't' && x.id.startsWith('BIST:');
-  const label = x => x.k === 'b' ? x.s : x.k === 't' ? x.id.replace(/^BIST:/, '') : x.id;
+  const label = x => x.k === 'b' ? (x.w && CMD[x.s]) || x.s : x.k === 't' ? x.id.replace(/^(BIST|TVC):/, '') : x.id;
   const tr = (x, d) => x.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
   const big = x => { const a = Math.abs(x); return a >= 1e12 ? tr(x / 1e12, 2) + ' T' : a >= 1e9 ? tr(x / 1e9, 2) + ' B' : a >= 1e6 ? tr(x / 1e6, 2) + ' M' : tr(x, 2); };
   const sgn = (x, s) => (x >= 0 ? '+' : '−') + s.replace('-', '');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const all = () => [...list, ...(SV.favs ? SV.favs.list() : []).map(f => ({ k: 'b', s: f.s, m: f.m }))];
+  const all = () => [...list, ...(SV.favs ? SV.favs.list() : []).filter(f => !list.some(x => x.k === 'b' && x.s === f.s && x.m === f.m)).map(f => ({ k: 'b', s: f.s, m: f.m }))];
 
   function group(x) {
     if (x.k === 'g') return 'ind';
     if (x.k === 't') return x.id.startsWith('BIST:') ? 'bist' : 'tv';
-    return D.kind(x.s) ? 'tradfi' : 'crypto';
+    const k = D.kind(x.s) || (x.w && CMD[x.s] ? 'COMMODITY' : '');
+    return !k ? 'crypto' : k === 'COMMODITY' ? 'emtia' : 'hisse';
   }
 
   function cell(x) {
@@ -55,8 +59,8 @@ SV.watch = (() => {
       html += `<tr class="wg"><td colspan="5">${name}</td></tr>` + items.map(x => {
         const tv = x.k === 't' ? x.id : x.k === 'g' ? IND[x.id].tv : null;
         const on = x.k === 'b' ? cur.view === 'chart' && cur.symbol === x.s && cur.market === x.m : x.k === 'g' ? cur.view === 'chart' && cur.market === 'cap' && cur.symbol === x.id : bist(x) ? cur.view === 'chart' && cur.market === 'bist' && cur.symbol === label(x) : cur.view === 'dom' && cur.dom === tv;
-        const title = x.k === 'b' ? `${x.s} · ${x.m === 'spot' ? 'Spot' : 'Vadeli'}` : x.k === 't' ? ((q[x.id] && q[x.id].name) || x.id) : IND[x.id].name;
-        return `<tr class="wr${on ? ' on' : ''}" data-w="${esc(keyOf(x))}" title="${esc(title)}"><td><span class="ws">${esc(label(x))}</span>${x.k === 'b' && x.m === 'futures' ? '<small>V</small>' : ''}${x.k === 't' && q[x.id] && q[x.id].delayed ? '<small title="15 dk gecikmeli">G</small>' : ''}</td>${cell(x)}<td class="wx"><button class="del" data-wdel="${esc(keyOf(x))}" title="${x.k === 'b' ? 'Favorilerden çıkar' : 'Listeden çıkar'}" aria-label="${x.k === 'b' ? 'Favorilerden çıkar' : 'Listeden çıkar'}">✕</button></td></tr>`;
+        const title = x.k === 'b' ? `${x.w && CMD[x.s] ? CMD[x.s] + ' · ' : ''}${x.s} · ${x.m === 'spot' ? 'Spot' : 'Vadeli'}` : x.k === 't' ? ((q[x.id] && q[x.id].name) || x.id) : IND[x.id].name;
+        return `<tr class="wr${on ? ' on' : ''}" data-w="${esc(keyOf(x))}" title="${esc(title)}"><td><span class="ws">${esc(label(x))}</span>${x.k === 'b' && x.m === 'futures' && !x.w ? '<small>V</small>' : ''}${x.k === 't' && q[x.id] && q[x.id].delayed ? '<small title="15 dk gecikmeli">G</small>' : ''}</td>${cell(x)}<td class="wx"><button class="del" data-wdel="${esc(keyOf(x))}" title="${x.k === 'b' && !x.w ? 'Favorilerden çıkar' : 'Listeden çıkar'}" aria-label="${x.k === 'b' && !x.w ? 'Favorilerden çıkar' : 'Listeden çıkar'}">✕</button></td></tr>`;
       }).join('');
     }
     box.innerHTML = html || '<tr><td colspan="5" class="empty">Liste boş. + ile sembol ekle.</td></tr>';
@@ -155,12 +159,12 @@ SV.watch = (() => {
   }
 
   async function refreshTV() {
-    const ids = list.some(x => x.k === 'g') ? ['TOTAL', 'TOTAL2', 'TOTAL3', 'USDT.D', 'USDC.D', 'BTC.D', 'ETH.D'] : [], tv = list.filter(x => x.k === 't').map(x => x.id);
+    const vix = list.some(x => x.k === 'g' && x.id === 'VIX'), ids = list.some(x => x.k === 'g' && x.id !== 'VIX') ? ['TOTAL', 'TOTAL2', 'TOTAL3', 'USDT.D', 'USDC.D', 'BTC.D', 'ETH.D'] : [], tv = [...list.filter(x => x.k === 't').map(x => x.id), ...(vix ? ['TVC:VIX'] : [])];
     if (!ids.length && !tv.length) return true;
     try {
       const res = await scan([...ids.map(x => 'CRYPTOCAP:' + x), ...tv]);
       if (!res) return false;
-      for (const id of tv) if (res[id]) q[id] = res[id];
+      for (const id of tv) if (res[id]) q[id === 'TVC:VIX' ? 'VIX' : id] = res[id];
       if (!ids.length) return true;
       const got = {};
       for (const id of ids) { const v = res['CRYPTOCAP:' + id]; if (v) got[id] = { last: v.last, chg: v.chg, chgPct: v.chgPct }; }
@@ -221,9 +225,16 @@ SV.watch = (() => {
   function init(deps) {
     D = deps;
     const saved = SV.store.get('seviye.izleme', null);
-    list = Array.isArray(saved) ? saved.filter(x => x && ((x.k === 'g' && IND[x.id]) || (x.k === 't' && x.id))) : SEED.map(id => ({ k: 'g', id }));
+    list = Array.isArray(saved) ? saved.filter(x => x && ((x.k === 'g' && IND[x.id]) || (x.k === 't' && x.id) || (x.k === 'b' && x.w && x.s && x.m))) : SEED.map(id => ({ k: 'g', id }));
     if (!SV.store.get('seviye.izlemeBist', false)) { for (const id of BIST0) if (!list.some(y => y.id === id)) list.push({ k: 't', id }); SV.store.set('seviye.izlemeBist', true); }
-    if (Array.isArray(saved) && SV.favs) for (const x of saved) if (x && x.k === 'b' && x.s && x.m && !SV.favs.has(x.m, x.s)) SV.favs.add(x.m, x.s);
+    if (!SV.store.get('seviye.izlemeVix', false)) {
+      list = list.filter(x => !(x.id === 'VIX' || x.id === 'TVC:VIX'));
+      const i = list.findIndex(x => x.k === 'g' && x.id === 'TOTAL');
+      list.splice(i < 0 ? list.length : i + 1, 0, { k: 'g', id: 'VIX' });
+      SV.store.set('seviye.izlemeVix', true);
+    }
+    if (!SV.store.get('seviye.izlemeEmtia', false)) { for (const x of EXTRA0) if (!list.some(y => keyOf(y) === keyOf(x))) list.push(x); SV.store.set('seviye.izlemeEmtia', true); }
+    if (Array.isArray(saved) && SV.favs) for (const x of saved) if (x && x.k === 'b' && !x.w && x.s && x.m && !SV.favs.has(x.m, x.s)) SV.favs.add(x.m, x.s);
     save();
     if (SV.favs) SV.favs.onChange(() => { render(); if (open) refreshBinance().then(render); });
     $('watchToggle').addEventListener('click', () => setOpen(!open));
@@ -247,7 +258,7 @@ SV.watch = (() => {
       const del = e.target.closest('[data-wdel]');
       if (del) {
         const x = all().find(y => keyOf(y) === del.dataset.wdel);
-        if (x && x.k === 'b') SV.favs.remove(x.m, x.s);
+        if (x && x.k === 'b' && !x.w) SV.favs.remove(x.m, x.s);
         else { list = list.filter(y => keyOf(y) !== del.dataset.wdel); save(); render(); }
         return;
       }

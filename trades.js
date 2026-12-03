@@ -360,6 +360,8 @@ SV.trades = (() => {
         <td class="acts">${p.src === 'Hyperliquid' ? '' : `${p.done ? '' : `<button class="chip" data-close="${esc(p.id)}">Kısmi kapat</button>`}<button class="del" data-del="${esc(p.id)}" title="Sil">✕</button>`}</td>
       </tr>${closeFor === p.id ? closeRow(p, s) : ''}`;
     }).join('');
+    const nPos = list.filter(p => !p.done).length, pb = $('tradesTabs').querySelector('[data-v="pos"]');
+    if (pb) pb.textContent = nPos ? `Pozisyonlar (${nPos})` : 'Pozisyonlar';
     $('acct').innerHTML = acctHtml(list);
     renderOrders();
     $('tradesTotal').innerHTML = have ? `Toplam net: <b class="num ${total >= 0 ? 'up' : 'down'}">${usd(total)}</b>` : '';
