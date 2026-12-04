@@ -268,6 +268,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
         if (xn0 != null && ye != null) label(c.brk ? (c.dir > 0 ? 'Log destek kırıldı' : 'Log direnç kırıldı') : (c.dir > 0 ? 'Log destek' : 'Log direnç'), xn0 + 70, ye + (c.dir > 0 ? 16 : -16), c.brk ? (c.dir > 0 ? '#b23a3a' : '#1f8a5a') : '#7c8530');
       }
     }
+    const late = [];
     if (S.layers.key && htf.keys) {
       const lastC = bars[n - 1].c;
       for (const c of htf.keys) {
@@ -290,7 +291,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
         const ye = Y(c.now);
         if (xn0 != null && ye != null) {
           const sup = c.now < lastC;
-          label(c.flip ? `${c.tf ? c.tf + ' · ' : ''}${sup ? 'Kırılan direnç' : 'Kırılan destek'} · ${c.appr ? 'geri teste yakın' : 'geri test'} · ${c.sup} destek / ${c.res} direnç` : `${sup ? 'Uzun vadeli destek' : 'Uzun vadeli direnç'} · ${c.sup} destek / ${c.res} direnç`, xn0 + 90, ye + (sup ? 14 : -14), c.flip ? (sup ? '#1f8a5a' : '#b23a3a') : col);
+          late.push(() => label(c.flip ? `${c.tf ? c.tf + ' · ' : ''}${sup ? 'Kırılan direnç' : 'Kırılan destek'} · ${c.appr ? 'geri teste yakın' : 'geri test'} · ${c.sup} destek / ${c.res} direnç` : `${sup ? 'Uzun vadeli destek' : 'Uzun vadeli direnç'} · ${c.sup} destek / ${c.res} direnç`, xn0 + 90, ye + (sup ? 14 : -14), c.flip ? (sup ? '#1f8a5a' : '#b23a3a') : col));
         }
       }
     }
@@ -350,6 +351,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
       for (const p of show) drawPattern(p, label);
     }
     if (S.layers.patHtf && htf.pats) for (const p of htf.pats) drawPattern(p, label);
+    for (const f of late) f();
     g.globalAlpha = 1;
     for (const d of drawings) if (!d.hidden) drawOne(d, d.id === sel);
     if (pending && hover) drawOne(tool === 'fib' ? { type: 'fib', a: pending, b: hover } : { type: 'trend', a: pending, b: hover }, true);

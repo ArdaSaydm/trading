@@ -6,7 +6,7 @@ SV.patterns = (() => {
     hs: 'Omuz-baş-omuz', ihs: 'Ters omuz-baş-omuz', dtop: 'İkili tepe', dbot: 'İkili dip', ttop: 'Üçlü tepe', tbot: 'Üçlü dip',
     asc: 'Yükselen üçgen', desc: 'Alçalan üçgen', sym: 'Simetrik üçgen', rwedge: 'Yükselen kama', fwedge: 'Düşen kama',
     rchan: 'Yükselen kanal', fchan: 'Düşen kanal', rect: 'Dikdörtgen', broad: 'Genişleyen formasyon', bflag: 'Boğa bayrağı', sflag: 'Ayı bayrağı',
-    bpen: 'Boğa flaması', spen: 'Ayı flaması', cup: 'Fincan-kulp', round: 'Yuvarlak dip', diatop: 'Elmas tepe', diabot: 'Elmas dip'
+    bpen: 'Boğa bayrağı · flama', spen: 'Ayı bayrağı · flama', cup: 'Fincan-kulp', round: 'Yuvarlak dip', diatop: 'Elmas tepe', diabot: 'Elmas dip'
   };
   const BIAS = {
     hs: -1, ihs: 1, dtop: -1, dbot: 1, ttop: -1, tbot: 1, asc: 1, desc: -1, sym: 0, rwedge: -1, fwedge: 1,
