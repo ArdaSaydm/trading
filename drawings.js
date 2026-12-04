@@ -271,7 +271,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
     if (S.layers.key && htf.keys) {
       const lastC = bars[n - 1].c;
       for (const c of htf.keys) {
-        const f0 = t => Math.exp(c.ya + c.m * (t - c.ta)), hb = Math.exp(c.bw / 2), fu = t => f0(t) * hb, fd = t => f0(t) / hb;
+        const f0 = c.at, hb = Math.exp(c.bw / 2), fu = t => f0(t) * hb, fd = t => f0(t) / hb;
         const ta = Math.max(c.first - 8 * 7 * 86400, bars[0].t), tb = tn + 60 * step, N = 96, col = '#c9a83a';
         if (tb <= ta) continue;
         g.fillStyle = 'rgba(201,168,58,.16)';
@@ -290,7 +290,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
         const ye = Y(c.now);
         if (xn0 != null && ye != null) {
           const sup = c.now < lastC;
-          label(`${sup ? 'Uzun vadeli destek' : 'Uzun vadeli direnç'} · ${c.sup} destek / ${c.res} direnç`, xn0 + 90, ye + (sup ? 14 : -14), col);
+          label(c.flip ? `${c.tf ? c.tf + ' · ' : ''}${sup ? 'Kırılan direnç' : 'Kırılan destek'} · ${c.appr ? 'geri teste yakın' : 'geri test'} · ${c.sup} destek / ${c.res} direnç` : `${sup ? 'Uzun vadeli destek' : 'Uzun vadeli direnç'} · ${c.sup} destek / ${c.res} direnç`, xn0 + 90, ye + (sup ? 14 : -14), c.flip ? (sup ? '#1f8a5a' : '#b23a3a') : col);
         }
       }
     }

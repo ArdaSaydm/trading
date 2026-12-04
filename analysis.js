@@ -202,46 +202,56 @@ SV.analysis = (() => {
     const A = atr(bars), piv = pivots(bars, L), lg = Math.log;
     const tolAt = k => Math.min(0.035, Math.max(0.008, 0.25 * (A[k] || 0) / bars[k].c));
     const P = [...piv.highs, ...piv.lows].filter(x => x.i + L < n).sort((a, b) => a.i - b.i).slice(-140);
-    const lc = bars.map(b => lg(b.c)), cand = [];
-    for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
+    let ph = null, pl = null;
+    for (let k = Math.max(0, n - L); k < n; k++) { if (!ph || bars[k].h > ph.p) ph = { i: k, p: bars[k].h }; if (!pl || bars[k].l < pl.p) pl = { i: k, p: bars[k].l }; }
+    const PT = [...P, ph, pl].filter(Boolean).sort((x, y) => x.i - y.i);
+    const recent = n - 1 - Math.max(3 * L, Math.round(n * 0.04)), cand = [];
+    for (const lin of [false, true]) for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
       const pa = P[a], pb = P[b];
       if (pb.i - pa.i < n * 0.12) continue;
-      const ta = bars[pa.i].t, ya = lg(pa.p), m = (lg(pb.p) - ya) / (bars[pb.i].t - ta), f = t => ya + m * (t - ta);
-      const now = f(nowT);
-      if (Math.abs(lg(lastPrice) - now) > 0.45) continue;
+      const ta = bars[pa.i].t, tb = bars[pb.i].t;
+      const m = lin ? (pb.p - pa.p) / (tb - ta) : (lg(pb.p) - lg(pa.p)) / (tb - ta);
+      const F = lin ? t => pa.p + m * (t - ta) : t => Math.exp(lg(pa.p) + m * (t - ta));
+      const now = F(nowT);
+      if (!(now > 0) || !(F(bars[pa.i].t) > 0) || Math.abs(lg(lastPrice / now)) > 0.45) continue;
+      const dv = (p, t) => { const v = F(t); return v > 0 ? lg(p / v) : NaN; };
       const pts = [], dev = [];
-      let hi = 0, lo = 0;
-      for (const x of P) {
+      let hi = 0, lo = 0, bad = false;
+      for (const x of PT) {
         if (x.i < pa.i) continue;
-        const e = lg(x.p) - f(bars[x.i].t);
+        const e = dv(x.p, bars[x.i].t);
+        if (!isFinite(e)) { bad = true; break; }
         if (Math.abs(e) > tolAt(x.i)) continue;
         if (pts.length && x.i - pts[pts.length - 1].i < L) continue;
-        pts.push(x); dev.push(Math.abs(e));
         let side = 0;
-        for (let k = Math.max(0, x.i - L); k <= Math.min(n - 1, x.i + L); k++) side += lc[k] - f(bars[k].t);
-        x.role = side > 0 ? 's' : 'r';
+        for (let k = Math.max(0, x.i - L); k <= Math.min(n - 1, x.i + L); k++) side += dv(bars[k].c, bars[k].t) || 0;
+        pts.push({ i: x.i, p: x.p, role: side > 0 ? 's' : 'r' }); dev.push(Math.abs(e));
         if (side > 0) hi++; else lo++;
       }
-      if (pts.length < 4 || hi < 2 || lo < 2) continue;
+      if (bad || pts.length < 3) continue;
+      const lp = pts[pts.length - 1], opp = pts.slice(0, -1).filter(x => x.role !== lp.role).length, nd = dv(lastPrice, nowT);
+      const appr = Math.abs(nd) <= 0.04 && ((hi >= 3 && nd < 0 && lp.role === 's') || (lo >= 3 && nd > 0 && lp.role === 'r'));
+      const flip = appr || (pts.length >= 2 && lp.i >= recent && opp >= 3 && pts[pts.length - 2].role !== lp.role);
+      if ((pts.length < 4 && !appr) || (!(hi >= 2 && lo >= 2) && !flip)) continue;
       let cr = 0, side = 0;
       for (let k = pa.i; k < n; k++) {
-        const d = lc[k] - f(bars[k].t), tl = tolAt(k);
-        if (Math.abs(d) <= tl) continue;
+        const d = dv(bars[k].c, bars[k].t);
+        if (!isFinite(d) || Math.abs(d) <= tolAt(k)) continue;
         const s = d > 0 ? 1 : -1;
         if (side && s !== side) cr++;
         side = s;
       }
       if (cr > pts.length + 2) continue;
-      const span = pts[pts.length - 1].i - pts[0].i;
+      const span = lp.i - pts[0].i;
       dev.sort((x, y) => x - y);
-      cand.push({ ta, ya, m, now: Math.exp(now), pts: pts.map(x => ({ t: bars[x.i].t, p: x.p, k: x.role })), sup: hi, res: lo, cr, first: bars[pts[0].i].t, bw: Math.min(0.045, Math.max(0.01, 2.2 * dev[dev.length >> 1])), score: pts.length * 2 + 3 * Math.min(hi, lo) + 6 * span / n - cr * 0.6 + 2 * pts[pts.length - 1].i / n });
+      cand.push({ lin, at: F, now, flip, appr, pts: pts.map(x => ({ t: bars[x.i].t, p: x.p, k: x.role })), sup: hi, res: lo, cr, first: bars[pts[0].i].t, bw: Math.min(0.045, Math.max(0.01, 2.2 * dev[dev.length >> 1])), score: pts.length * 2 + 3 * Math.min(hi, lo) + (flip ? 6 : 0) + 6 * span / n - cr * 0.6 + 2 * lp.i / n });
     }
     cand.sort((x, y) => y.score - x.score);
     const out = [];
     for (const c of cand) {
       const same = out.some(o => {
         const t0 = Math.max(o.first, c.first);
-        return Math.abs(lg(o.now) - lg(c.now)) < 0.06 || Math.abs((o.ya + o.m * (t0 - o.ta)) - (c.ya + c.m * (t0 - c.ta))) < 0.04;
+        return Math.abs(lg(o.now / c.now)) < 0.06 || Math.abs(lg(o.at(t0) / c.at(t0))) < 0.04;
       });
       if (same) continue;
       out.push(c);

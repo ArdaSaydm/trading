@@ -44,7 +44,7 @@ const EYE_ON = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6
 const EYE_OFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 
 let barsKey = '', bars = [], res = null, priceLines = [], ws = null, wsToken = 0, retry = 0, reTimer = null, anTimer = null, C = {};
-let longMemo = null;
+let longMemo = null, keyMemo = null;
 let lastMsg = 0, sigByIndex = new Map(), htf = {}, htfRaw = {}, htfKey = '', htfAt = 0, patSel = null, zzNow = null;
 const HTF = [['1M', 2, 0.30], ['1w', 3, 0.15], ['1d', 5, 0.08]];
 
@@ -425,12 +425,22 @@ function computeHtf() {
   }
   htf.arcs = ['sup', 'res'].map(kind => htf.arcs.filter(a => a.kind === kind).sort((x, y) => Math.abs(x.now - last.c) - Math.abs(y.now - last.c))[0]).filter(Boolean);
   htf.chan = htfRaw['1w'] ? SV.analysis.channel(closedH('1w'), 3, now, last.c) : [];
-  htf.keys = htfRaw['1w'] ? SV.analysis.keyLines(closedH('1w'), 3, now, last.c) : [];
+  const kk = htfKey + ':' + (htfRaw['1w'] || []).length + ':' + (htfRaw['1d'] || []).length + ':' + Math.round(Math.log(last.c) * 200);
+  if (!keyMemo || keyMemo.k !== kk) {
+    const W = htfRaw['1w'], Dd = htfRaw['1d'], all = [];
+    if (W && W.length > 80) all.push(...SV.analysis.keyLines(W, 3, now, last.c).map(c => ({ ...c, tf: 'Haftalık' })));
+    if (Dd && Dd.length > 120) all.push(...SV.analysis.keyLines(Dd.slice(-900), 5, now, last.c).map(c => ({ ...c, tf: 'Günlük' })));
+    all.sort((x, y) => y.score - x.score);
+    const v = [];
+    for (const c of all) if (!v.some(o => Math.abs(Math.log(o.now / c.now)) < 0.04) && v.length < 4) v.push(c);
+    keyMemo = { k: kk, v };
+  }
+  htf.keys = keyMemo.v;
   const curves = [];
   for (const [k] of HTF) for (const t of htf[k] || []) curves.push({ layer: 'htf' + k, f: t.at });
   for (const q of htf.arcs) curves.push({ layer: 'para', f: t => Math.exp(q.c0 + q.c1 * (t - q.T0) / q.SC + q.c2 * ((t - q.T0) / q.SC) ** 2) });
   for (const c of htf.chan) curves.push({ layer: 'chan', f: t => Math.exp(c.ya + c.m * (t - c.ta)) });
-  for (const c of htf.keys) curves.push({ layer: 'key', f: t => Math.exp(c.ya + c.m * (t - c.ta)) });
+  for (const c of htf.keys) curves.push({ layer: 'key', f: c.at });
   htf.cross = SV.analysis.crossings(curves, last.t, last.t + 365 * 86400).filter(x => Math.abs(x.p / last.c - 1) <= 0.5);
   renderWma();
   renderDch();
