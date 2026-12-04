@@ -26,6 +26,7 @@ SV.watch = (() => {
   const tr = (x, d) => x.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
   const big = x => { const a = Math.abs(x); return a >= 1e12 ? tr(x / 1e12, 2) + ' T' : a >= 1e9 ? tr(x / 1e9, 2) + ' B' : a >= 1e6 ? tr(x / 1e6, 2) + ' M' : tr(x, 2); };
   const sgn = (x, s) => (x >= 0 ? '+' : '−') + s.replace('-', '');
+  const get = (u, o = {}) => fetch(u, { ...o, signal: AbortSignal.timeout(8000) });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const all = () => [...list, ...(SV.favs ? SV.favs.list() : []).filter(f => !list.some(x => x.k === 'b' && x.s === f.s && x.m === f.m)).map(f => ({ k: 'b', s: f.s, m: f.m }))];
@@ -70,12 +71,12 @@ SV.watch = (() => {
     const items = all(), spot = items.filter(x => x.k === 'b' && x.m === 'spot').map(x => x.s), fut = items.filter(x => x.k === 'b' && x.m === 'futures').map(x => x.s);
     try {
       if (spot.length) {
-        const r = await fetch('https://api.binance.com/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(spot)));
+        const r = await get('https://api.binance.com/api/v3/ticker/24hr?symbols=' + encodeURIComponent(JSON.stringify(spot)));
         if (r.ok) for (const t of await r.json()) q['spot:' + t.symbol] = { last: +t.lastPrice, chg: +t.priceChange, chgPct: +t.priceChangePercent };
-        else if (r.status === 400) for (const s of spot) { const one = await fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=' + s); if (one.ok) { const t = await one.json(); q['spot:' + s] = { last: +t.lastPrice, chg: +t.priceChange, chgPct: +t.priceChangePercent }; } else if (one.status === 400 && SV.favs) SV.favs.fix(s, 'spot', 'futures'); }
+        else if (r.status === 400) for (const s of spot) { const one = await get('https://api.binance.com/api/v3/ticker/24hr?symbol=' + s); if (one.ok) { const t = await one.json(); q['spot:' + s] = { last: +t.lastPrice, chg: +t.priceChange, chgPct: +t.priceChangePercent }; } else if (one.status === 400 && SV.favs) SV.favs.fix(s, 'spot', 'futures'); }
       }
-      await Promise.all(fut.map(async s => {
-        const r = await fetch('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' + s);
+      await Promise.allSettled(fut.map(async s => {
+        const r = await get('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' + s);
         if (r.ok) { const t = await r.json(); q['futures:' + s] = { last: +t.lastPrice, chg: +t.priceChange, chgPct: +t.priceChangePercent }; }
       }));
     } catch (e) {}
@@ -88,7 +89,7 @@ SV.watch = (() => {
   });
 
   async function prices() {
-    const r = await fetch('https://api.binance.com/api/v3/ticker/price');
+    const r = await get('https://api.binance.com/api/v3/ticker/price');
     if (!r.ok) return null;
     const out = {};
     for (const t of await r.json()) if (t.symbol.endsWith('USDT')) out[t.symbol] = +t.price;
@@ -99,10 +100,10 @@ SV.watch = (() => {
     if (!list.some(x => x.k === 'g') || Date.now() - gAt < gWait) return;
     gAt = Date.now();
     try {
-      const get = async (k, url) => { try { const r = await fetch('/api/cg?k=' + k); if (r.ok) return r; } catch (e) {} return fetch(url); };
+      const cg = async (k, url) => { try { const r = await get('/api/cg?k=' + k); if (r.ok) return r; } catch (e) {} return get(url); };
       const [r, mk] = await Promise.all([
-        get('global', 'https://api.coingecko.com/api/v3/global'),
-        get('markets', 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1')
+        cg('global', 'https://api.coingecko.com/api/v3/global'),
+        cg('markets', 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1')
       ]);
       if (!r.ok) { gWait = 120000; return; }
       const d = (await r.json()).data, m = d.market_cap_percentage, tot = d.total_market_cap.usd;
@@ -148,7 +149,7 @@ SV.watch = (() => {
   }
 
   async function scan(tickers) {
-    const r = await fetch('https://scanner.tradingview.com/global/scan', { method: 'POST', body: JSON.stringify({ symbols: { tickers }, columns: ['close', 'change', 'change_abs', 'description', 'pricescale', 'update_mode'] }) });
+    const r = await get('https://scanner.tradingview.com/global/scan', { method: 'POST', body: JSON.stringify({ symbols: { tickers }, columns: ['close', 'change', 'change_abs', 'description', 'pricescale', 'update_mode'] }) });
     if (!r.ok) return null;
     const out = {};
     for (const x of (await r.json()).data || []) {
@@ -193,10 +194,35 @@ SV.watch = (() => {
     if (open) { render(); refresh(); }
   }
 
+  const socks = {}, WSU = { spot: 'wss://stream.binance.com:9443/stream?streams=', futures: 'wss://fstream.binance.com/market/stream?streams=' };
+  let rTimer = null, busy = false;
+  const soon = () => { if (!rTimer) rTimer = setTimeout(() => { rTimer = null; if (open && !document.hidden) render(); }, 1000); };
+  function syncWs() {
+    for (const m of ['spot', 'futures']) {
+      const syms = open ? [...new Set(all().filter(x => x.k === 'b' && x.m === m).map(x => x.s.toLowerCase()))].sort() : [];
+      const key = syms.join('/'), cur = socks[m];
+      if (cur && cur.key === key && cur.ws.readyState <= 1) continue;
+      if (cur) { cur.dead = true; cur.ws.close(); delete socks[m]; }
+      if (!syms.length) continue;
+      const o = { key, ws: new WebSocket(WSU[m] + syms.map(x => x + '@miniTicker').join('/')) };
+      o.ws.onmessage = e => {
+        const d = JSON.parse(e.data).data;
+        if (!d || !d.s) return;
+        const c = +d.c, op = +d.o;
+        q[m + ':' + d.s] = { last: c, chg: c - op, chgPct: op ? (c - op) / op * 100 : null };
+        soon();
+      };
+      o.ws.onclose = () => { if (!o.dead && socks[m] === o) delete socks[m]; };
+      socks[m] = o;
+    }
+  }
+
   async function refresh() {
-    if (document.hidden || !open) return;
-    await Promise.all([refreshBinance(), refreshGlobal()]);
-    render();
+    syncWs();
+    if (document.hidden || !open || busy) return;
+    busy = true;
+    try { await Promise.allSettled([refreshBinance().then(render), refreshGlobal().then(render)]); }
+    finally { busy = false; }
   }
 
   function parse(raw) {
@@ -206,7 +232,7 @@ SV.watch = (() => {
     if (v.includes(':')) return { k: 't', id: v };
     let s = v.replace(/[^A-Z0-9]/g, '');
     if (!/^[A-Z0-9]{2,}(USDT|USDC|FDUSD|BTC|ETH|BNB|TRY|EUR)$/.test(s)) s += 'USDT';
-    return { k: 'b', s, m: D.kind(s) ? 'futures' : 'spot' };
+    return { k: 'b', s, m: 'futures' };
   }
 
   async function add(raw) {
@@ -271,6 +297,7 @@ SV.watch = (() => {
     setOpen(SV.store.get('seviye.izlemeAcik', false) === true);
     clearInterval(timer);
     timer = setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
 
   const hasTv = id => list.some(x => (x.k === 't' || x.k === 'g') && x.id === id);

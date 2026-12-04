@@ -180,7 +180,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
     }
     const used = [];
     const label = (txt, x, y, col) => {
-      if (x > 0 && y > 10 && y < H - 10 && !used.some(u => Math.abs(u[1] - y) < 22 && Math.abs(u[0] - x) < 140)) {
+      if (S.layers.txt && x > 0 && y > 10 && y < H - 10 && !used.some(u => Math.abs(u[1] - y) < 22 && Math.abs(u[0] - x) < 140)) {
         used.push([x, y]); tag(txt, x, y, col, '#ffffff', 'center');
       }
     };
@@ -231,7 +231,109 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
         }
       }
     }
+    const step = get().step, tn = bars[n - 1].t, xn0 = Xt(tn);
+    const path = (f, ta, tb, N) => {
+      g.beginPath();
+      let first = true;
+      for (let k = 0; k <= N; k++) {
+        const t = ta + (tb - ta) * k / N, x = Xt(t), y = Y(f(t));
+        if (x == null || y == null || !isFinite(y)) continue;
+        if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y);
+      }
+      return !first;
+    };
+    if (S.layers.chan && htf.chan) {
+      for (const c of htf.chan) {
+        const f = t => Math.exp(c.ya + c.m * (t - c.ta)), f2 = t => f(t) * Math.exp(c.dir * c.bw);
+        const ta = Math.max(c.ta, bars[0].t), tb = tn + 60 * step, N = 96, col = '#d4e157';
+        g.fillStyle = 'rgba(212,225,87,.10)';
+        g.beginPath();
+        for (let k = 0; k <= N; k++) { const t = ta + (tb - ta) * k / N, x = Xt(t), y = Y(f(t)); if (x != null && y != null) g.lineTo(x, y); }
+        for (let k = N; k >= 0; k--) { const t = ta + (tb - ta) * k / N, x = Xt(t), y = Y(f2(t)); if (x != null && y != null) g.lineTo(x, y); }
+        g.closePath(); g.fill();
+        g.strokeStyle = col; g.lineWidth = 0.8; g.setLineDash([2, 3]);
+        if (path(f, ta, tb, N)) g.stroke();
+        if (path(f2, ta, tb, N)) g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = col;
+        for (const pt of c.pts) { const x = Xt(pt.t), y = Y(pt.p); if (x != null && y != null) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill(); } }
+        if (c.retest) {
+          const x = Xt(c.retest.t), y = Y(c.retest.p), col2 = c.dir > 0 ? '#ef5350' : '#26a69a';
+          if (x != null && y != null) {
+            const d = c.dir > 0 ? -1 : 1, y0 = y + d * 8;
+            g.fillStyle = col2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x - 6, y0 + d * 12); g.lineTo(x + 6, y0 + d * 12); g.closePath(); g.fill();
+          }
+        }
+        const ye = Y(f(tn));
+        if (xn0 != null && ye != null) label(c.brk ? (c.dir > 0 ? 'Log destek kırıldı' : 'Log direnç kırıldı') : (c.dir > 0 ? 'Log destek' : 'Log direnç'), xn0 + 70, ye + (c.dir > 0 ? 16 : -16), c.brk ? (c.dir > 0 ? '#b23a3a' : '#1f8a5a') : '#7c8530');
+      }
+    }
+    if (S.layers.key && htf.keys) {
+      const lastC = bars[n - 1].c;
+      for (const c of htf.keys) {
+        const f0 = t => Math.exp(c.ya + c.m * (t - c.ta)), hb = Math.exp(c.bw / 2), fu = t => f0(t) * hb, fd = t => f0(t) / hb;
+        const ta = Math.max(c.first - 8 * 7 * 86400, bars[0].t), tb = tn + 60 * step, N = 96, col = '#c9a83a';
+        if (tb <= ta) continue;
+        g.fillStyle = 'rgba(201,168,58,.16)';
+        g.beginPath();
+        for (let k = 0; k <= N; k++) { const t = ta + (tb - ta) * k / N, x = Xt(t), y = Y(fu(t)); if (x != null && y != null) g.lineTo(x, y); }
+        for (let k = N; k >= 0; k--) { const t = ta + (tb - ta) * k / N, x = Xt(t), y = Y(fd(t)); if (x != null && y != null) g.lineTo(x, y); }
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(201,168,58,.75)'; g.lineWidth = 0.8; g.setLineDash([]);
+        if (path(fu, ta, tb, N)) g.stroke();
+        if (path(fd, ta, tb, N)) g.stroke();
+        for (const pt of c.pts) {
+          const x = Xt(pt.t), y = Y(pt.p);
+          if (x == null || y == null) continue;
+          g.strokeStyle = pt.k === 's' ? 'rgba(38,166,154,.95)' : 'rgba(239,83,80,.95)'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke();
+        }
+        const ye = Y(c.now);
+        if (xn0 != null && ye != null) {
+          const sup = c.now < lastC;
+          label(`${sup ? 'Uzun vadeli destek' : 'Uzun vadeli direnç'} · ${c.sup} destek / ${c.res} direnç`, xn0 + 90, ye + (sup ? 14 : -14), col);
+        }
+      }
+    }
+    if (S.layers.cross && htf.cross && htf.cross.length) {
+      const last = bars[n - 1].c, vis = htf.cross.filter(x => S.layers[x.a.layer] && S.layers[x.b.layer]);
+      const pick = [vis.find(x => x.p < last), vis.find(x => x.p >= last)].filter(Boolean);
+      const mon = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: 'numeric' });
+      for (const x of pick) {
+        const below = x.p < last, col = below ? '#26a69a' : '#ef5350';
+        g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([4, 4]);
+        for (const cv of [x.a, x.b]) if (path(cv.f, tn, x.t, 60)) g.stroke();
+        g.setLineDash([]);
+        const cx = Xt(x.t), cy = Y(x.p);
+        if (cx == null || cy == null) continue;
+        g.fillStyle = below ? 'rgba(38,166,154,.28)' : 'rgba(239,83,80,.28)';
+        g.beginPath(); g.arc(cx, cy, 14, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+        if (S.layers.txt) tag(`${SV.fmt(x.p)} · ${mon.format(new Date(x.t * 1000))}`, cx + 20, cy + (below ? 22 : -22), col, '#ffffff');
+      }
+    }
+    if (S.layers.sell && htf.sells && htf.sells.length) {
+      for (const m of htf.sells) {
+        const x = Xt(m.t), y = Y(m.p);
+        if (x == null || y == null || x < 0 || x > W) continue;
+        g.fillStyle = '#ef5350'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x - 6, y - 16); g.lineTo(x + 6, y - 16); g.closePath(); g.fill();
+        if (S.layers.txt) tag(`Kısmi sat · aylık RSI ${Math.round(m.rsi)}`, x, y - 28, '#b23a3a', '#ffffff', 'center');
+      }
+    }
     const idea = get().idea;
+    if (S.layers.ladder && idea && idea.long && idea.long[0]) {
+      const c = idea.long[0], x1 = X(n - 1);
+      if (x1 != null) {
+        c.targets.forEach((t, k) => {
+          const y = Y(t.p);
+          if (y == null) return;
+          line(x1, y, W, y, '#26a69a', 1, [6, 4]);
+          if (S.layers.txt) tag(`Hedef ${k + 1} · ${SV.pct((t.p / c.entry - 1) * 100)} · ${t.names[0]}`, W - 8, y - 9, '#1f8a5a', '#ffffff', 'right');
+        });
+        const ye = Y(c.entry), ys = Y(c.stop);
+        if (ye != null) line(x1, ye, W, ye, '#2962ff', 1, [2, 3]);
+        if (ys != null) line(x1, ys, W, ys, '#ef5350', 1, [6, 4]);
+      }
+    }
     if (S.layers.idea && idea) {
       for (const [c, col, fill, name] of [[idea.res, '#ef5350', 'rgba(239,83,80,.12)', 'Direnç bölgesi'], [idea.sup, '#26a69a', 'rgba(38,166,154,.12)', 'Destek bölgesi']]) {
         if (!c) continue;
@@ -247,6 +349,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
       if (sel != null && res.patterns[sel] && !show.includes(res.patterns[sel])) show.push(res.patterns[sel]);
       for (const p of show) drawPattern(p, label);
     }
+    if (S.layers.patHtf && htf.pats) for (const p of htf.pats) drawPattern(p, label);
     g.globalAlpha = 1;
     for (const d of drawings) if (!d.hidden) drawOne(d, d.id === sel);
     if (pending && hover) drawOne(tool === 'fib' ? { type: 'fib', a: pending, b: hover } : { type: 'trend', a: pending, b: hover }, true);
@@ -378,7 +481,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
   }
 
   function drawPattern(p, label) {
-    const { bars } = get(), n = bars.length;
+    const { bars, S } = get(), n = bars.length;
     const col = p.bull === true ? '#26a69a' : p.bull === false ? '#ef5350' : '#f5a623';
     const fill = p.bull === true ? 'rgba(38,166,154,.09)' : p.bull === false ? 'rgba(239,83,80,.09)' : 'rgba(245,166,35,.09)';
     const pt = q => [X(q.i), Y(q.p)];
@@ -403,7 +506,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
     for (const l of p.lines) {
       const q = path(l);
       if (q.flat().some(v => v == null)) continue;
-      for (let k = 1; k < q.length; k++) line(q[k - 1][0], q[k - 1][1], q[k][0], q[k][1], col, 1, l.role === 'neck' ? [5, 4] : []);
+      for (let k = 1; k < q.length; k++) line(q[k - 1][0], q[k - 1][1], q[k][0], q[k][1], col, p.tf ? 1.6 : 1, l.role === 'neck' ? [5, 4] : []);
     }
     if (p.type !== 'bflag' && p.type !== 'sflag' && !top) {
       g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([]); g.beginPath();
@@ -412,14 +515,18 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
     }
     const ys = p.pts.map(q => Y(q.p)).filter(v => v != null);
     const st = { forming: 'oluşuyor', confirmed: 'kırıldı', target: 'hedefe ulaştı', failed: 'başarısız', expired: 'süresi doldu' }[p.status] || '';
-    const lx = X((p.start + p.last) / 2);
-    if (lx != null && ys.length) label(`${p.name} · ${st}`, lx, Math.min(...ys) - 16, col);
-    const o = p.outlook;
+    let lx = X((p.start + p.last) / 2), ly = ys.length ? Math.min(...ys) - 16 : null;
+    if (p.tf && (lx == null || lx < 60 || ly == null || ly < 10 || ly > H)) {
+      const l = p.lines.find(q => q.role === 'neck' || q.role === 'top' || q.role === 'box') || p.lines[0], f = (n - 1 - l.a.i) / ((l.b.i - l.a.i) || 1);
+      lx = X(n - 1) - 90; ly = Y(l.lg ? Math.exp(Math.log(l.a.p) + (Math.log(l.b.p) - Math.log(l.a.p)) * f) : l.a.p + (l.b.p - l.a.p) * f) - 14;
+    }
+    if (lx != null && ly != null) label(`${p.tf ? p.tf + ' · ' : ''}${p.name} · ${st}`, lx, ly, col);
+    const o = p.tf ? null : p.outlook;
     if (o && p.brk == null && o.pDir < 0.6 && (p.status === 'forming' || get().patSel != null)) {
       const x = X(n - 1), y = Y(bars[n - 1].c);
-      if (x != null && y != null) tag(`Yön belirsiz · aşağı %${Math.round((o.dir < 0 ? o.pDir : 1 - o.pDir) * 100)} / yukarı %${Math.round((o.dir > 0 ? o.pDir : 1 - o.pDir) * 100)}`, x + 8, y - 22, '#7a5d00', '#ffffff', 'left');
+      if (x != null && y != null && S.layers.txt) tag(`Yön belirsiz · aşağı %${Math.round((o.dir < 0 ? o.pDir : 1 - o.pDir) * 100)} / yukarı %${Math.round((o.dir > 0 ? o.pDir : 1 - o.pDir) * 100)}`, x + 8, y - 22, '#7a5d00', '#ffffff', 'left');
     } else if (o && o.target != null && (p.status === 'forming' || p.status === 'confirmed' || get().patSel != null)) {
-      const from = p.brk ?? n - 1, x1 = X(from), x2 = X(from + 18), y1 = Y(bars[Math.min(from, n - 1)].c), y2 = Y(o.target);
+      const from = p.brk != null && p.brk >= 0 ? Math.min(n - 1, Math.round(p.brk)) : n - 1, x1 = X(from), x2 = X(from + 18), y1 = Y(bars[Math.min(from, n - 1)].c), y2 = Y(o.target);
       if ([x1, x2, y1, y2].every(v => v != null)) {
         const oc = o.dir > 0 ? '#26a69a' : '#ef5350';
         line(x1, y1, x2, y2, oc, 1, [5, 4]);
@@ -427,7 +534,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
         g.fillStyle = oc; g.beginPath(); g.moveTo(x2, y2);
         g.lineTo(x2 - 8 * Math.cos(ang - 0.45), y2 - 8 * Math.sin(ang - 0.45)); g.lineTo(x2 - 8 * Math.cos(ang + 0.45), y2 - 8 * Math.sin(ang + 0.45)); g.closePath(); g.fill();
         const lc = bars[n - 1].c, dp = SV.prec(lc);
-        tag(`Hedef ${o.target.toLocaleString('tr-TR', { minimumFractionDigits: dp, maximumFractionDigits: dp })} (${SV.pct((o.target - lc) / lc * 100)}) · olasılık %${Math.round(o.prob * 100)}`, x2 + 6, y2, oc, '#ffffff', 'left');
+        if (S.layers.txt) tag(`Hedef ${o.target.toLocaleString('tr-TR', { minimumFractionDigits: dp, maximumFractionDigits: dp })} (${SV.pct((o.target - lc) / lc * 100)}) · olasılık %${Math.round(o.prob * 100)}`, x2 + 6, y2, oc, '#ffffff', 'left');
       }
     }
   }
@@ -437,7 +544,7 @@ SV.overlay = ({ chart, series, stage, canvas, get }) => {
       const sized = resize();
       const r = ts.getVisibleLogicalRange(), ref = get().bars[get().bars.length - 1].c;
       const s = `${W}|${H}|${r ? r.from.toFixed(3) + ',' + r.to.toFixed(3) : ''}|${Y(ref)}|${Y(ref * 1.01)}`;
-      if (sized || dirty || s !== sig) { sig = s; dirty = false; render(); }
+      if (sized || dirty || s !== sig) { sig = s; dirty = false; try { render(); } catch (e) { console.error(e); } }
     }
     requestAnimationFrame(frame);
   }

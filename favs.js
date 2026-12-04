@@ -1,7 +1,7 @@
 window.SV = window.SV || {};
 
 SV.favs = (() => {
-  const SEED = [['BTCUSDT', 'spot'], ['ETHUSDT', 'spot'], ['SOLUSDT', 'spot'], ['HYPEUSDT', 'futures'], ['LDOUSDT', 'spot'], ['AVAXUSDT', 'spot'], ['XRPUSDT', 'spot']];
+  const SEED = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'HYPEUSDT', 'LDOUSDT', 'AVAXUSDT', 'XRPUSDT'].map(s => [s, 'futures']);
   const BASE = { spot: 'https://api.binance.com/api/v3/ticker/24hr?symbol=', futures: 'https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' };
   let D = null, list = [], chg = {}, timer = null;
   const subs = [];
@@ -22,7 +22,7 @@ SV.favs = (() => {
 
   function sync() {
     if (!D) return;
-    const cur = D.cur(), on = cur.view === 'chart' && (cur.market === 'bist' || cur.market === 'cap' ? !!(SV.watch && SV.watch.hasTv && SV.watch.hasTv((cur.market === 'bist' ? 'BIST:' : '') + cur.symbol)) : has(cur.market, cur.symbol));
+    const cur = D.cur(), on = cur.view === 'chart' && (cur.market === 'bist' || cur.market === 'cap' ? !!(SV.watch && SV.watch.hasTv && SV.watch.hasTv((cur.market === 'bist' ? 'BIST:' : '') + cur.symbol)) : has(cur.market === 'spot' ? 'futures' : cur.market, cur.symbol));
     const b = $('favBtn');
     b.setAttribute('aria-pressed', on);
     b.title = on ? 'Favorilerden çıkar' : 'Favorilere ekle';
@@ -31,7 +31,7 @@ SV.favs = (() => {
   }
 
   function toggle() {
-    const { market: m, symbol: s } = D.cur();
+    const { market: m0, symbol: s } = D.cur(), m = m0 === 'spot' ? 'futures' : m0;
     if (m === 'bist' || m === 'cap') { const on = SV.watch.toggleTv((m === 'bist' ? 'BIST:' : '') + s); D.toast(`${s} ${on ? 'izleme listesine eklendi' : 'izleme listesinden çıkarıldı'}`); sync(); return; }
     if (has(m, s)) { list = list.filter(f => !(f.m === m && f.s === s)); D.toast(`${label(s)} favorilerden çıkarıldı`); }
     else { list.push({ s, m }); D.toast(`${label(s)} favorilere eklendi`); refresh(); }
@@ -69,6 +69,12 @@ SV.favs = (() => {
     D = deps;
     const saved = SV.store.get('seviye.favoriler', null);
     list = Array.isArray(saved) ? saved.filter(f => f && f.s && BASE[f.m]) : SEED.map(([s, m]) => ({ s, m }));
+    if (!SV.store.get('seviye.favVadeli', false)) {
+      const seen = new Set();
+      list = list.map(f => ({ s: f.s, m: 'futures' })).filter(f => !seen.has(f.s) && seen.add(f.s));
+      SV.store.set('seviye.favVadeli', true);
+      save();
+    }
     if (!Array.isArray(saved)) save();
     $('favBtn').addEventListener('click', toggle);
     render();

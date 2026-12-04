@@ -3,12 +3,12 @@ window.SV = window.SV || {};
 SV.scen = (() => {
   const STATS = {
     short: {
-      strong: { with: { n: 685, p50: 0.59, p100: 0.3, p200: 0.17, usd: 13, tr: 0.62, te: 0.57 }, against: { n: 610, p50: 0.45, p100: 0.23, p200: 0.12, usd: -4, tr: 0.45, te: 0.45 } },
-      base: { with: { n: 2295, p50: 0.52, p100: 0.28, p200: 0.15, usd: 5, tr: 0.52, te: 0.51 }, against: { n: 2766, p50: 0.46, p100: 0.25, p200: 0.13, usd: -1, tr: 0.47, te: 0.46 } }
+      strong: { with: { n: 1606, p50: 0.54, p100: 0.28, p200: 0.15, usd: 7, tr: 0.51, te: 0.59 }, against: { n: 2352, p50: 0.45, p100: 0.22, p200: 0.09, usd: -6, tr: 0.43, te: 0.46 } },
+      base: { with: { n: 4040, p50: 0.52, p100: 0.28, p200: 0.14, usd: 4, tr: 0.51, te: 0.54 }, against: { n: 9604, p50: 0.47, p100: 0.23, p200: 0.12, usd: -3, tr: 0.47, te: 0.47 } }
     },
     long: {
-      strong: { with: { n: 627, p50: 0.5, p100: 0.28, p200: 0.15, usd: 5, tr: 0.49, te: 0.5 }, against: { n: 777, p50: 0.39, p100: 0.16, p200: 0.08, usd: -12, tr: 0.37, te: 0.41 } },
-      base: { with: { n: 3018, p50: 0.47, p100: 0.24, p200: 0.13, usd: -1, tr: 0.48, te: 0.47 }, against: { n: 2379, p50: 0.47, p100: 0.22, p200: 0.09, usd: -3, tr: 0.49, te: 0.45 } }
+      strong: { with: { n: 2494, p50: 0.53, p100: 0.29, p200: 0.16, usd: 8, tr: 0.57, te: 0.49 }, against: { n: 1813, p50: 0.46, p100: 0.23, p200: 0.11, usd: -3, tr: 0.48, te: 0.44 } },
+      base: { with: { n: 10484, p50: 0.5, p100: 0.26, p200: 0.14, usd: 2, tr: 0.51, te: 0.5 }, against: { n: 4271, p50: 0.46, p100: 0.22, p200: 0.1, usd: -4, tr: 0.47, te: 0.44 } }
     },
     rand50: 0.5,
     market: { early: { with: 0.6, against: 0.39 }, late: { with: 0.48, against: 0.4 }, flips: 3, old: 9 }
@@ -163,13 +163,13 @@ SV.scen = (() => {
   }
 
   const PST = {
-    fwedgeL: { n: 190, p50: 0.64, p100: 0.33, p200: 0.21, usd: 18, a: 0.57, b: 0.7, h4: 0.61, d1: 0.7 },
-    fchanL: { n: 123, p50: 0.62, p100: 0.35, p200: 0.22, usd: 19, a: 0.69, b: 0.56, h4: 0.63, d1: 0.58 },
-    descL: { n: 40, p50: 0.65, p100: 0.42, p200: 0.23, usd: 23, a: 0.77, b: 0.59, h4: 0.63, d1: 0.69 },
-    rwedgeS: { n: 121, p50: 0.61, p100: 0.3, p200: 0.19, usd: 15, a: 0.54, b: 0.67, h4: 0.58, d1: 0.69 },
-    rchanS: { n: 116, p50: 0.59, p100: 0.26, p200: 0.09, usd: 5, a: 0.63, b: 0.53, h4: 0.59, d1: 0.57 },
-    fwedgeS: { n: 40, p50: 0.6, p100: 0.3, p200: 0.1, usd: 7, a: 0.53, b: 0.65, h4: 0.63, d1: 0.5 },
-    ascS: { n: 32, p50: 0.66, p100: 0.38, p200: 0.28, usd: 27, a: 0.63, b: 0.69, h4: 0.63, d1: 0.69 }
+    fwedgeL: { n: 398, p50: 0.55, p100: 0.29, p200: 0.17, usd: 8, a: 0.52, b: 0.58, h4: 0.53, d1: 0.68, h4n: 335, d1n: 63 },
+    fchanL: { n: 269, p50: 0.57, p100: 0.32, p200: 0.18, usd: 11, a: 0.62, b: 0.5, h4: 0.56, d1: 0.58, h4n: 233, d1n: 36 },
+    descL: { n: 92, p50: 0.5, p100: 0.28, p200: 0.17, usd: 4, a: 0.5, b: 0.5, h4: 0.47, d1: 0.64, h4n: 78, d1n: 14 },
+    rwedgeS: { n: 252, p50: 0.6, p100: 0.3, p200: 0.16, usd: 11, a: 0.58, b: 0.62, h4: 0.59, d1: 0.68, h4n: 230, d1n: 22 },
+    rchanS: { n: 229, p50: 0.48, p100: 0.22, p200: 0.1, usd: -3, a: 0.55, b: 0.43, h4: 0.47, d1: 0.56, h4n: 197, d1n: 32 },
+    fwedgeS: { n: 80, p50: 0.63, p100: 0.3, p200: 0.13, usd: 10, a: 0.56, b: 0.67, h4: 0.64, d1: 0.5, h4n: 72, d1n: 8 },
+    ascS: { n: 78, p50: 0.65, p100: 0.38, p200: 0.19, usd: 20, a: 0.66, b: 0.65, h4: 0.64, d1: 0.75, h4n: 66, d1n: 12 }
   };
   const PAT_TF = ['4h', '1d'], PAT_RAND = 0.49, PAT_ALL = 0.51;
   const score = st => st ? (st.p50 * st.n + 0.5 * 50) / (st.n + 50) : -1;
@@ -181,8 +181,9 @@ SV.scen = (() => {
     if (!a) return out;
     for (const p of list) {
       for (const dir of [1, -1]) {
-        const st = PST[p.type + (dir > 0 ? 'L' : 'S')];
-        if (!st) continue;
+        const st0 = PST[p.type + (dir > 0 ? 'L' : 'S')], d1 = interval === '1d';
+        const st = st0 && { ...st0, p50: d1 ? st0.d1 : st0.h4, n: d1 ? st0.d1n : st0.h4n };
+        if (!st || st.p50 <= 0.5) continue;
         const line = p.lines.find(l => l.role === (dir > 0 ? 'top' : 'bot'));
         if (!line) continue;
         const base = { kind: 'pat', type: p.type, name: p.name, dir, stats: st, score: score(st), tested: true, aligned: (() => { const rg = regime(bars[n - 1].t); return rg ? rg.dir === dir : null; })() };
@@ -205,9 +206,9 @@ SV.scen = (() => {
   }
 
   const TST = {
-    d1L: { n: 942, p50: 0.56, p100: 0.31, p200: 0.17, usd: 10, tr: 0.61, te: 0.52, h1: 0.58, h4: 0.55 },
-    d1S: { n: 468, p50: 0.59, p100: 0.37, p200: 0.21, usd: 17, tr: 0.61, te: 0.57, h1: 0.6, h4: 0.59 },
-    w1S: { n: 104, p50: 0.59, p100: 0.42, p200: 0.21, usd: 21, tr: 0.56, te: 0.62 }
+    d1L: { n: 3574, p50: 0.56, p100: 0.3, p200: 0.17, usd: 9, tr: 0.57, te: 0.54, h1: 0.55, h4: 0.56 },
+    d1S: { n: 2350, p50: 0.58, p100: 0.36, p200: 0.19, usd: 14, tr: 0.58, te: 0.57, h1: 0.58, h4: 0.57 },
+    w1S: { n: 222, p50: 0.54, p100: 0.35, p200: 0.18, usd: 11, tr: 0.53, te: 0.56 }
   };
   const tcache = new Map();
   function trendLines(D, htf, t, price, interval, id) {

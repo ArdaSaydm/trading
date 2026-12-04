@@ -6,7 +6,7 @@ const MKTN = { spot: 'Spot', futures: 'Vadeli', bist: 'BIST', cap: 'Gösterge' }
 const CAPS = { TOTAL: 'Toplam kripto piyasa değeri (milyar $)', TOTAL2: 'BTC hariç piyasa değeri (milyar $)', TOTAL3: 'BTC ve ETH hariç piyasa değeri (milyar $)', 'BTC.D': 'BTC dominansı', 'ETH.D': 'ETH dominansı', 'USDT.D': 'USDT dominansı', 'USDC.D': 'USDC dominansı', 'USDT.D+USDC.D': 'Stablecoin dominansı', VIX: 'VIX volatilite endeksi' };
 const API = {
   spot:    { rest: ['https://api.binance.com/api/v3/klines', 'https://data-api.binance.vision/api/v3/klines'], ws: 'wss://stream.binance.com:9443/ws/' },
-  futures: { rest: ['https://fapi.binance.com/fapi/v1/klines'], ws: 'wss://fstream.binance.com/ws/' }
+  futures: { rest: ['https://fapi.binance.com/fapi/v1/klines'], ws: 'wss://fstream.binance.com/market/ws/' }
 };
 const STEP = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800, '1M': 2629800 };
 const TV_INT = { '5m': '5', '15m': '15', '1h': '60', '4h': '240', '1d': 'D', '1w': 'W', '1M': 'M' };
@@ -14,7 +14,7 @@ const TZ = -new Date().getTimezoneOffset() * 60;
 const DEF = {
   market: 'spot', symbol: 'BTCUSDT', interval: '4h', pivot: 5, levels: 5, tol: 0.6, sens: 4, cool: 20, ext: 20, depth: 3000, layersOpen: true, log: false, opacity: 0.5, notify: false, volH: 0.18,
   account: 1000, riskPct: 1, view: 'chart', dom: 'CRYPTOCAP:BTC.D',
-  layers: { bs: true, vol: true, pos: true, zone: true, idea: true, react: true, big: true, ltb: true, rev: true, orange: true, tri: true, zz: true, htf1M: true, htf1w: true, htf1d: true, pat: true, para: true, levels: true, sma: false, hist: true }
+  layers: { bs: true, vol: true, pos: true, zone: true, idea: true, react: true, big: true, ltb: true, rev: true, orange: true, tri: true, zz: true, htf1M: true, htf1w: true, htf1d: true, pat: true, patHtf: true, para: true, chan: true, key: true, sell: true, ladder: true, cross: true, dch: true, levels: true, sma: false, wma: true, hist: true, txt: true }, lgOpen: {}
 };
 const S = JSON.parse(JSON.stringify(DEF));
 {
@@ -25,13 +25,26 @@ const save = () => SV.store.set('seviye', S);
 if (!('layersOpen' in SV.store.get('seviye', {})) && innerWidth < 700) S.layersOpen = false;
 const LAYERS = [
   ['bs', 'Buy / Sell', 'buy'], ['zone', 'Direnç reddi (HTF)', 'zone'], ['idea', 'Fikir bölgeleri', 'idea'], ['react', 'Tepki (iğne)', 'react'], ['big', 'Mor / yeşil çizgi', 'big'], ['ltb', 'Mor P (uzun vade)', 'ltb'], ['rev', 'Sarı çizgi', 'rev'], ['orange', 'Turuncu (büyük dönüş)', 'orange'], ['tri', 'Sarı üçgen (piyasa dönüşü)', 'tri'], ['zz', 'Turuncu yuvarlak (%20 dönüş)', 'zz'],
-  ['pat', 'Formasyonlar', 'pat'], ['para', 'Parabolik yay', 'para'], ['htf1M', 'Aylık trend', 'tr w3'], ['htf1w', 'Haftalık trend', 'tr w2'],
-  ['htf1d', 'Günlük trend', 'tr'], ['levels', 'Destek / direnç', 'lv'], ['sma', 'SMA 50 / 200', 'sma'], ['vol', 'Hacim', 'volb'], ['pos', 'İşlemlerim', 'pos'], ['hist', 'Geçmiş işlemlerim', 'hist']
+  ['pat', 'Formasyonlar', 'pat'], ['patHtf', 'Üst zaman dilimi formasyonları', 'pat w2'], ['para', 'Parabolik yay', 'para'], ['chan', 'Log kanal (haftalık)', 'chan'], ['key', 'Uzun vadeli destek/direnç', 'key'], ['cross', 'Kesişim bölgesi', 'cross'], ['dch', 'Yıllık kanal (55 hafta)', 'dch'], ['htf1M', 'Aylık trend', 'tr w3'], ['htf1w', 'Haftalık trend', 'tr w2'],
+  ['htf1d', 'Günlük trend', 'tr'], ['levels', 'Destek / direnç', 'lv'], ['sma', 'SMA 50 / 200', 'sma'], ['wma', '100 haftalık SMA / EMA', 'wma'], ['vol', 'Hacim', 'volb'], ['pos', 'İşlemlerim', 'pos'], ['hist', 'Geçmiş işlemlerim', 'hist'],
+  ['txt', 'Yazılar ve etiketler', 'txt'], ['ladder', 'Uzun vade hedefleri', 'ladder'], ['sell', 'Kısmi sat (aylık RSI ≥ 80)', 'sell']
 ];
+const LGROUPS = [
+  ['sig', 'Sinyaller', ['bs', 'zone', 'react', 'big', 'ltb', 'rev', 'orange', 'tri', 'zz']],
+  ['pat', 'Formasyonlar', ['pat', 'patHtf']],
+  ['sr', 'Destek / direnç', ['levels', 'idea', 'key', 'chan', 'dch', 'cross']],
+  ['trend', 'Trendler', ['htf1M', 'htf1w', 'htf1d', 'para']],
+  ['ind', 'İndikatörler', ['sma', 'wma', 'vol']],
+  ['long', 'Uzun vade', ['ladder', 'sell']],
+  ['trade', 'İşlemlerim', ['pos', 'hist']],
+  ['txt', 'Yazılar', ['txt']]
+];
+const LNAME = Object.fromEntries(LAYERS.map(([k, name, sw]) => [k, [name, sw]]));
 const EYE_ON = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 
 let barsKey = '', bars = [], res = null, priceLines = [], ws = null, wsToken = 0, retry = 0, reTimer = null, anTimer = null, C = {};
+let longMemo = null;
 let lastMsg = 0, sigByIndex = new Map(), htf = {}, htfRaw = {}, htfKey = '', htfAt = 0, patSel = null, zzNow = null;
 const HTF = [['1M', 2, 0.30], ['1w', 3, 0.15], ['1d', 5, 0.08]];
 
@@ -69,6 +82,10 @@ const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceSca
 chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
 const sma50 = chart.addLineSeries({ color: `rgba(247,166,0,${S.opacity})`, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sma200 = chart.addLineSeries({ color: `rgba(142,154,175,${S.opacity})`, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const wSma = chart.addLineSeries({ color: `rgba(156,106,222,${S.opacity})`, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
+const dchHi = chart.addLineSeries({ color: `rgba(239,83,80,${S.opacity})`, lineWidth: 1, lineType: LWC.LineType.WithSteps, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
+const dchLo = chart.addLineSeries({ color: `rgba(38,166,154,${S.opacity})`, lineWidth: 1, lineType: LWC.LineType.WithSteps, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
+const wEma = chart.addLineSeries({ color: `rgba(244,143,177,${S.opacity})`, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
 
 const alpha = (rgb, a) => rgb.replace('rgb(', 'rgba(').replace(')', `,${a})`);
 const toC = b => ({ time: b.t + TZ, open: b.o, high: b.h, low: b.l, close: b.c });
@@ -83,7 +100,7 @@ function theme() {
   C = colors();
   chart.applyOptions({
     layout: { background: { type: 'solid', color: C.bg }, textColor: C.muted, fontFamily: '"IBM Plex Sans", system-ui, sans-serif', attributionLogo: true },
-    grid: { vertLines: { color: C.line }, horzLines: { color: C.line } },
+    grid: { vertLines: { color: alpha(C.line, 0.55) }, horzLines: { color: alpha(C.line, 0.55) } },
     rightPriceScale: { borderColor: C.line },
     timeScale: { borderColor: C.line }
   });
@@ -287,7 +304,7 @@ async function load() {
   }
 }
 
-const WSS = { spot: ['wss://stream.binance.com:9443/ws/', 'wss://stream.binance.com:443/ws/', 'wss://data-stream.binance.vision/ws/'], futures: ['wss://fstream.binance.com/ws/'] };
+const WSS = { spot: ['wss://stream.binance.com:9443/ws/', 'wss://stream.binance.com:443/ws/', 'wss://data-stream.binance.vision/ws/'], futures: ['wss://fstream.binance.com/market/ws/', 'wss://fstream.binance.com/ws/'] };
 let wsIdx = 0, wsFails = 0, gotMsg = false, firstTimer = null, pollTimer = null, polling = false;
 
 function ingest(b, closed) {
@@ -383,12 +400,15 @@ async function loadHtf(force) {
   if (!force && htfKey === key && Date.now() - htfAt < 1800000) { computeHtf(); return; }
   htfKey = key; htfAt = Date.now();
   const base = EXT[S.market] ? null : API[S.market].rest[0];
-  await Promise.all(HTF.map(async ([k]) => {
+  await Promise.all([...HTF.map(async ([k]) => {
     try {
       const data = EXT[S.market] ? (await EXT[S.market](S.symbol, k)).slice(k === '1d' ? -2000 : -1000) : await fetchHistory(base, k, k === '1d' ? 2000 : 1000);
       if (htfKey === key) htfRaw[k] = data;
     } catch (e) {}
-  }));
+  }), (async () => {
+    if (EXT[S.market]) return;
+    try { const data = await fetchHistory(base, '4h', 600); if (htfKey === key) htfRaw['4h'] = data; } catch (e) {}
+  })()]);
   if (htfKey === key) computeHtf();
 }
 
@@ -403,6 +423,20 @@ function computeHtf() {
     if (htfRaw[k]) for (const a of SV.analysis.arcs(closedH(k), L, dist, now, last.c)) htf.arcs.push({ ...a, tf: k });
   }
   htf.arcs = ['sup', 'res'].map(kind => htf.arcs.filter(a => a.kind === kind).sort((x, y) => Math.abs(x.now - last.c) - Math.abs(y.now - last.c))[0]).filter(Boolean);
+  htf.chan = htfRaw['1w'] ? SV.analysis.channel(closedH('1w'), 3, now, last.c) : [];
+  htf.keys = htfRaw['1w'] ? SV.analysis.keyLines(closedH('1w'), 3, now, last.c) : [];
+  const curves = [];
+  for (const [k] of HTF) for (const t of htf[k] || []) curves.push({ layer: 'htf' + k, f: t.at });
+  for (const q of htf.arcs) curves.push({ layer: 'para', f: t => Math.exp(q.c0 + q.c1 * (t - q.T0) / q.SC + q.c2 * ((t - q.T0) / q.SC) ** 2) });
+  for (const c of htf.chan) curves.push({ layer: 'chan', f: t => Math.exp(c.ya + c.m * (t - c.ta)) });
+  for (const c of htf.keys) curves.push({ layer: 'key', f: t => Math.exp(c.ya + c.m * (t - c.ta)) });
+  htf.cross = SV.analysis.crossings(curves, last.t, last.t + 365 * 86400).filter(x => Math.abs(x.p / last.c - 1) <= 0.5);
+  renderWma();
+  renderDch();
+  htf.pats = htfPatterns();
+  htf.sells = htfRaw['1w'] && htfRaw['1M'] ? SV.long.sellMarks(htfRaw['1w'], htfRaw['1M']) : [];
+  longMemo = null;
+  renderPatterns();
   scenHist = res && res.ctx && (htfRaw['1M'] || htfRaw['1w']) ? SV.scen.history(bars, res.ctx, htfPair(), closedCount(), S.interval, S.market + S.symbol) : null;
   if (res && res.ctx && htfRaw['1M'] && htfRaw['1w']) {
     const z = SV.zones.resistanceSells(bars, res.ctx, { '1M': htfRaw['1M'], '1w': htfRaw['1w'] });
@@ -615,6 +649,36 @@ function renderIdea() {
   $('kurSym').textContent = `· ${S.symbol} ${TFN[S.interval] || S.interval}`;
   try { renderIdeaInner(); } catch (e) { $('idea').innerHTML = '<p class="empty">Senaryo hesaplanamadı.</p>'; $('kurIdea').innerHTML = '<p class="empty">Senaryo hesaplanamadı.</p>'; idea = null; console.error(e); }
 }
+function longSetups() {
+  if (EXT[S.market] || !htfRaw['1d'] || !htfRaw['1w'] || !bars.length) return null;
+  const k = S.market + S.symbol + S.interval;
+  if (longMemo && longMemo.k === k && Date.now() - longMemo.at < 60000) return longMemo.v;
+  let v = null;
+  try { v = SV.long.detect({ m1: htfRaw['1M'], w1: htfRaw['1w'], d1: htfRaw['1d'], h4: S.interval === '4h' ? bars : htfRaw['4h'], htf: htfPair(), price: bars[bars.length - 1].c, id: S.market + S.symbol }); } catch (e) { console.error(e); }
+  longMemo = { k, at: Date.now(), v };
+  return v;
+}
+function longState(x) {
+  if (x.state === 'triggered') return ['go', `Giriş oluştu · ${x.ago ? `${x.ago} ${x.unit} önce` : 'son kapanışta'}, ${SV.fmt(x.entry)} fiyatından`];
+  const w = x.type === 'retest' ? 'geri teste' : x.close ? 'kırılıma' : 'limite';
+  return [x.state, `${x.state === 'near' ? 'Yaklaşıyor' : 'Bekleniyor'} · ${w} ${SV.pct(x.distP * 100).replace('+', '')}${x.close ? ` · ${SV.fmt(x.entry)} üstünde kapanışta giriş` : ''}`];
+}
+function longCard(x, key) {
+  const [stc, stt] = longState(x), row = cpRow, sp = (x.entry - x.stop) / x.entry;
+  const tg = x.targets.map((t, k) => `<tr class="up"><th title="${t.names.join(' + ')}">Hedef ${k + 1} <small>${SV.pct((t.p / x.entry - 1) * 100)}</small></th><td class="num cp" data-copy="${hlPx(t.p)}">${hlPx(t.p).replace('.', ',')}</td><td class="num">${x.p[k] != null ? `${pctTxt(x.p[k])}${x.r[k] != null ? ` <small>/ ${pctTxt(x.r[k])}</small>` : ''}` : ''}</td></tr>`).join('');
+  const warn = x.warn.map(w => `<li class="no">✗ ${w.text}</li>`).join('');
+  return `<div class="plan long lh${x.state === 'triggered' && !x.warn.length ? ' good' : ''}">
+    <h3>Long · ${x.name} <span class="tier mid">${x.tf} · uzun vade</span></h3>
+    <p class="st ${stc}">${stt}</p>
+    <p class="zn">${x.what}</p>${warn ? `<ul class="ck">${warn}</ul>` : ''}
+    <table class="lvt"><thead><tr><th></th><th>Fiyat</th><th>Olasılık <small>/ rastgele</small></th></tr></thead><tbody>
+      ${row(x.state === 'triggered' ? 'Giriş' : x.close ? 'Üstünde kapanış' : 'Limit', x.entry, null)}
+      ${row(`Stop −${Math.round(sp * 100)}%`, x.stop, null, 'down')}
+      ${tg}
+    </tbody></table>
+    <p class="meta">${x.n.toLocaleString('tr-TR')} örnek · 1 yıla kadar · hedef isimleri satırın üzerinde</p>
+    <button class="btn sm" data-plan="${key}">Grafiğe çiz</button></div>`;
+}
 function renderIdeaInner() {
   const box = $('idea'), kb = $('kurIdea');
   const both = (side, cards) => { box.innerHTML = side; if (!selIn(kb)) { kb.innerHTML = cards; delete kb.dataset.h; } };
@@ -653,8 +717,12 @@ function renderIdeaInner() {
     items.sort((x, y) => y.s - x.s);
     return `<div class="kcol ${key}"><h4>${dir > 0 ? 'Long' : 'Short'} <span class="note">${items.filter(x => x.s >= 0).length}</span></h4>${items.map(x => x.h).join('')}</div>`;
   };
-  const patNote = '';
-  const kh = `${col('short', -1)}${col('long', 1)}${patNote}`;
+  const LS = longSetups(), lc = LS ? LS.cards : [];
+  lc.forEach((x, j) => { idea.plans['L' + j] = { type: 'long', entry: x.entry, stop: x.stop, target: x.targets[0].p, days: 365 }; });
+  idea.long = lc;
+  const lw = LS && LS.warn.length ? `<p class="lwarn">${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
+  const lh = !LS ? '' : lc.length ? `<div class="kfull lsec"><h4>Uzun vade <span class="note">${lc.length}</span></h4>${lw}<div class="lgrid">${lc.map((x, j) => longCard(x, 'L' + j)).join('')}</div></div>` : LS.warn.length ? `<p class="kfull lwarn">Uzun vade: ${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
+  const kh = `${lh}${col('short', -1)}${col('long', 1)}`;
   if (kh !== kb.dataset.h && !selIn(kb)) { kb.innerHTML = kh; kb.dataset.h = kh; }
   for (const d of [...box.querySelectorAll('details[data-k]'), ...kb.querySelectorAll('details[data-k]')]) if (openD.has(d.dataset.k)) d.open = true;
 }
@@ -753,7 +821,7 @@ const ideaClick = e => {
   if (!b || !idea || !idea.plans) return;
   const p = idea.plans[b.dataset.plan], last = bars[bars.length - 1];
   if (!p) return;
-  overlay.add({ type: p.type, a: { t: last.t, p: p.entry }, t2: last.t + 30 * STEP[S.interval], stop: p.stop, target: p.target });
+  overlay.add({ type: p.type, a: { t: last.t, p: p.entry }, t2: last.t + (p.days ? Math.min(p.days * 86400, 120 * STEP[S.interval]) : 30 * STEP[S.interval]), stop: p.stop, target: p.target });
 };
 $('idea').addEventListener('click', e => { if (e.target.closest('[data-kur]')) { SV.trades.show('kur'); return; } ideaClick(e); });
 $('kurIdea').addEventListener('click', ideaClick);
@@ -780,6 +848,57 @@ function renderSma() {
   const line = arr => bars.map((b, i) => arr[i] == null ? { time: b.t + TZ } : { time: b.t + TZ, value: arr[i] });
   sma50.setData(line(res.ctx.s50));
   sma200.setData(line(res.ctx.s200));
+}
+
+function chartIdx(t) {
+  const n = bars.length, st = STEP[S.interval];
+  if (t >= bars[n - 1].t) return n - 1 + (t - bars[n - 1].t) / st;
+  if (t <= bars[0].t) return (t - bars[0].t) / st;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (bars[m].t <= t) lo = m; else hi = m; }
+  return lo + (t - bars[lo].t) / (bars[hi].t - bars[lo].t);
+}
+function htfPatterns() {
+  const ORD = ['5m', '15m', '1h', '4h', '1d', '1w', '1M'], TFN = { '1M': 'Aylık', '1w': 'Haftalık', '1d': 'Günlük' }, PIV = { '1M': 3, '1w': 4, '1d': 5 }, out = [];
+  if (!bars.length) return out;
+  for (const k of ['1M', '1w', '1d']) {
+    const H = htfRaw[k];
+    if (ORD.indexOf(k) <= ORD.indexOf(S.interval) || !H || H.length < 60) continue;
+    const m = H.length - 1, st = STEP[k];
+    const list = SV.patterns.detect(H, { atr: SV.ind.atr(H) }, { pivot: PIV[k] }).patterns.filter(p => (p.status === 'forming' && m - p.last <= 15) || (p.status === 'confirmed' && m - p.brk <= 6));
+    const p = list[list.length - 1];
+    if (!p) continue;
+    const tOf = i => { if (i >= m) return H[m].t + (i - m) * st; const a = Math.max(0, Math.floor(i)); return H[a].t + (i - a) * (H[a + 1].t - H[a].t); };
+    const ci = i => chartIdx(tOf(i)), pt = q => ({ ...q, i: ci(q.i) });
+    out.push({ ...p, tf: TFN[k], tEnd: H[Math.min(m, Math.round(p.last))].t, start: ci(p.start), last: ci(p.last), brk: p.brk == null ? undefined : ci(p.brk), end: p.end == null ? undefined : ci(p.end), pts: p.pts.map(pt), lines: p.lines.map(l => ({ ...l, a: pt(l.a), b: pt(l.b) })) });
+  }
+  return out;
+}
+
+function renderWma() {
+  const W = htfRaw['1w'], on = S.layers.wma && W && W.length > 100 && bars.length;
+  wSma.applyOptions({ visible: !!on });
+  wEma.applyOptions({ visible: !!on });
+  if (!on) { wSma.setData([]); wEma.setData([]); return; }
+  const c = W.map(b => b.c), s = SV.ind.sma(c, 100), e = SV.ind.ema(c, 100).map((v, i) => i < 99 ? null : v);
+  wSma.setData(weekly(W, s));
+  wEma.setData(weekly(W, e));
+}
+function weekly(W, arr) {
+  const out = [];
+  let j = -1;
+  for (const b of bars) { while (j + 1 < W.length && W[j + 1].t <= b.t) j++; out.push(j >= 0 && arr[j] != null ? { time: b.t + TZ, value: arr[j] } : { time: b.t + TZ }); }
+  return out;
+}
+function renderDch() {
+  const W = htfRaw['1w'], N = 55, on = S.layers.dch && W && W.length > N && bars.length;
+  dchHi.applyOptions({ visible: !!on });
+  dchLo.applyOptions({ visible: !!on });
+  if (!on) { dchHi.setData([]); dchLo.setData([]); return; }
+  const hi = W.map((_, i) => i < N - 1 ? null : Math.max(...W.slice(i - N + 1, i + 1).map(b => b.h)));
+  const lo = W.map((_, i) => i < N - 1 ? null : Math.min(...W.slice(i - N + 1, i + 1).map(b => b.l)));
+  dchHi.setData(weekly(W, hi));
+  dchLo.setData(weekly(W, lo));
 }
 
 function renderLevels() {
@@ -899,8 +1018,12 @@ function renderLayers() {
   const box = $('layersBox');
   box.classList.toggle('closed', !S.layersOpen);
   const anyOn = LAYERS.some(([k]) => S.layers[k]);
-  box.innerHTML = `<div class="lhrow"><button class="lhead" data-x="toggle">${S.layersOpen ? '▾' : '▸'} Katmanlar</button><button class="lall" data-x="all" aria-pressed="${anyOn}" title="${anyOn ? 'Tümünü gizle' : 'Tümünü göster'}" aria-label="${anyOn ? 'Tüm katmanları gizle' : 'Tüm katmanları göster'}"><span class="eye">${anyOn ? EYE_ON : EYE_OFF}</span></button></div>` + (S.layersOpen ? LAYERS.map(([k, name, sw]) =>
-    `<button class="lrow${S.layers[k] ? '' : ' off'}" data-l="${k}" aria-pressed="${!!S.layers[k]}" title="${S.layers[k] ? 'Gizle' : 'Göster'}"><span class="eye">${S.layers[k] ? EYE_ON : EYE_OFF}</span><i class="sw ${sw}"></i>${name}</button>`).join('')
+  const row = k => { const [name, sw] = LNAME[k]; return `<button class="lrow sub${S.layers[k] ? '' : ' off'}" data-l="${k}" aria-pressed="${!!S.layers[k]}" title="${S.layers[k] ? 'Gizle' : 'Göster'}"><span class="eye">${S.layers[k] ? EYE_ON : EYE_OFF}</span><i class="sw ${sw}"></i>${name}</button>`; };
+  const grp = ([g, name, ks]) => {
+    const on = ks.filter(k => S.layers[k]).length, open = !!S.lgOpen[g], one = ks.length === 1;
+    return `<div class="lgrp"><button class="lrow lg${on ? '' : ' off'}" data-g="${g}" aria-pressed="${!!on}" title="${on ? 'Grubu gizle' : 'Grubu göster'}"><span class="eye">${on ? EYE_ON : EYE_OFF}</span>${name}${one ? '' : `<span class="lcnt">${on}/${ks.length}</span>`}</button>${one ? '' : `<button class="lcar" data-o="${g}" aria-expanded="${open}" aria-label="${name} alt katmanları">${open ? '▾' : '▸'}</button>`}</div>` + (open && !one ? ks.map(row).join('') : '');
+  };
+  box.innerHTML = `<div class="lhrow"><button class="lhead" data-x="toggle">${S.layersOpen ? '▾' : '▸'} Katmanlar</button><button class="lall" data-x="all" aria-pressed="${anyOn}" title="${anyOn ? 'Tümünü gizle' : 'Tümünü göster'}" aria-label="${anyOn ? 'Tüm katmanları gizle' : 'Tüm katmanları göster'}"><span class="eye">${anyOn ? EYE_ON : EYE_OFF}</span></button></div>` + (S.layersOpen ? LGROUPS.map(grp).join('')
     + `<label class="lop">Saydamlık <input type="range" id="opacity" min="0.15" max="1" step="0.05" value="${S.opacity}" aria-label="Otomatik çizimlerin görünürlüğü"></label>`
     + `<label class="lop">Hacim boyu <input type="range" id="volH" min="0.04" max="0.35" step="0.01" value="${S.volH}" aria-label="Hacim göstergesinin yüksekliği"></label>` : '');
 }
@@ -923,21 +1046,33 @@ $('layersBox').addEventListener('input', e => {
   renderLevels();
   sma50.applyOptions({ color: `rgba(247,166,0,${S.opacity})` });
   sma200.applyOptions({ color: `rgba(142,154,175,${S.opacity})` });
+  wSma.applyOptions({ color: `rgba(156,106,222,${S.opacity})` });
+  wEma.applyOptions({ color: `rgba(244,143,177,${S.opacity})` });
+  dchHi.applyOptions({ color: `rgba(239,83,80,${S.opacity})` });
+  dchLo.applyOptions({ color: `rgba(38,166,154,${S.opacity})` });
   overlay.invalidate();
 });
 $('layersBox').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.x === 'toggle') { S.layersOpen = !S.layersOpen; save(); renderLayers(); return; }
-  const k = b.dataset.l;
+  if (b.dataset.o) { S.lgOpen = { ...S.lgOpen, [b.dataset.o]: !S.lgOpen[b.dataset.o] }; save(); renderLayers(); return; }
+  const k = b.dataset.l, gr = b.dataset.g && LGROUPS.find(x => x[0] === b.dataset.g);
   if (b.dataset.x === 'all') {
     if (LAYERS.some(([q]) => S.layers[q])) { S.layersPrev = { ...S.layers }; for (const [q] of LAYERS) S.layers[q] = false; }
     else S.layers = { ...DEF.layers, ...(S.layersPrev || DEF.layers) };
     save();
+  } else if (gr) {
+    const ks = gr[2], prev = S.lgPrev || {};
+    if (ks.some(q => S.layers[q])) { S.lgPrev = { ...prev, [gr[0]]: ks.filter(q => S.layers[q]) }; for (const q of ks) S.layers[q] = false; }
+    else for (const q of prev[gr[0]] && prev[gr[0]].length ? prev[gr[0]] : ks.filter(q => DEF.layers[q])) S.layers[q] = true;
+    save();
   } else { S.layers[k] = !S.layers[k]; save(); }
-  const all = b.dataset.x === 'all';
+  const all = b.dataset.x === 'all' || !!gr;
   if (all || k === 'levels') renderLevels();
   if (all || k === 'sma') renderSma();
+  if (all || k === 'wma') renderWma();
+  if (all || k === 'dch') renderDch();
   if (all || k === 'pos') SV.trades.syncLines();
   if (all || k === 'vol') applyVol();
   renderSignals();
@@ -973,9 +1108,15 @@ function renderPatterns() {
       : o && live ? `<span class="why"><b class="${o.dir > 0 ? 'up' : 'down'}">${o.dir > 0 ? '↑' : '↓'} Hedef ${tg(o.target)} · olasılık %${Math.round(o.prob * 100)}</b></span>` : p.target != null ? `<span class="why">Hedef ${tg(p.target)}</span>` : '';
     return `<li><button data-p="${i}"${patSel === i ? ' aria-current="true"' : ''}><span class="tag ${p.bull === true ? 'buy' : p.bull === false ? 'sell' : 'neu'}">${p.name}</span><span class="st ${p.active ? 'act' : ''}">${p.active ? 'Aktif · ' : ''}${PST[p.status]}</span><time>${dtf.format(bars[p.last].t * 1000)}</time>${out}</button></li>`;
   };
-  $('pats').innerHTML = (act.length ? act.map(row).join('') : '') + old.map(row).join('');
+  const hp = S.layers.patHtf && htf.pats ? htf.pats.map((p, j) => {
+    const o = p.outlook, lc = bars[bars.length - 1].c;
+    const out = o && o.target != null ? `<span class="why"><b class="${o.dir > 0 ? 'up' : 'down'}">${o.dir > 0 ? '↑' : '↓'} Hedef ${SV.fmt(o.target)} (${SV.pct((o.target - lc) / lc * 100)})${o.prob != null ? ` · olasılık %${Math.round(o.prob * 100)}` : ''}</b></span>` : p.target != null ? `<span class="why">Hedef ${SV.fmt(p.target)} (${SV.pct((p.target - lc) / lc * 100)})</span>` : '';
+    return `<li><button data-hp="${j}"><span class="tag ${p.bull === true ? 'buy' : p.bull === false ? 'sell' : 'neu'}">${p.tf} · ${p.name}</span><span class="st act">Aktif · ${PST[p.status]}</span><time>${dtf.format(p.tEnd * 1000)}</time>${out}</button></li>`;
+  }).join('') : '';
+  $('pats').innerHTML = hp + (act.length ? act.map(row).join('') : '') + old.map(row).join('');
 }
 $('pats').addEventListener('click', e => {
+  if (e.target.closest('button[data-hp]')) { overlay.invalidate(); return; }
   const b = e.target.closest('button[data-p]');
   if (!b) return;
   const i = +b.dataset.p, p = res.patterns[i];

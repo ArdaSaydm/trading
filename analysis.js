@@ -144,6 +144,132 @@ SV.analysis = (() => {
     return [build(piv.lows, 'sup'), build(piv.highs, 'res')].filter(Boolean);
   }
 
+  function channel(bars, L, nowT, lastPrice) {
+    const n = bars.length;
+    if (n < 80) return [];
+    const A = atr(bars), piv = pivots(bars, L), lg = Math.log;
+    const tolAt = k => Math.min(0.04, Math.max(0.01, 0.3 * (A[k] || 0) / bars[k].c));
+    const build = (list, dir) => {
+      const P = list.filter(x => x.i + L < n).slice(-90);
+      let best = null;
+      for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
+        const pa = P[a], pb = P[b];
+        if (pb.i - pa.i < n * 0.15) continue;
+        const ta = bars[pa.i].t, ya = lg(pa.p), m = (lg(pb.p) - ya) / (bars[pb.i].t - ta);
+        if (dir * m <= 0) continue;
+        const f = t => ya + m * (t - ta), d = k => dir * (lg(bars[k].c) - f(bars[k].t));
+        let brk = -1, ok = true;
+        for (let k = pa.i; k < n; k++) {
+          if (d(k) >= -tolAt(k)) continue;
+          if (k <= pb.i) { ok = false; break; }
+          if (k + 1 >= n || d(k + 1) < -tolAt(k + 1)) { brk = k; break; }
+        }
+        if (!ok) continue;
+        if (brk >= 0) {
+          let back = 0;
+          for (let k = brk; k < n; k++) if (d(k) > tolAt(k)) back++;
+          if (back > (n - brk) * 0.2) continue;
+        }
+        const now = f(nowT);
+        if (Math.abs(lg(lastPrice) - now) > 0.5) continue;
+        const end = brk < 0 ? n : brk, pts = [], dev = [];
+        for (const x of P) {
+          if (x.i < pa.i || x.i >= end) continue;
+          const e = Math.abs(lg(x.p) - f(bars[x.i].t));
+          if (e > tolAt(x.i) * 1.5 || (pts.length && x.i - pts[pts.length - 1].i < L)) continue;
+          pts.push(x); dev.push(e);
+        }
+        if (pts.length < 3) continue;
+        const score = pts.length * 2 + 8 * (pts[pts.length - 1].i - pa.i) / n;
+        if (best && score <= best.score) continue;
+        let retest = null, rk = -1;
+        if (brk >= 0) for (let k = brk + 2; k < n; k++) {
+          const ex = dir > 0 ? bars[k].h : bars[k].l;
+          if (dir * (lg(ex) - f(bars[k].t)) >= -tolAt(k) && d(k) < 0) { retest = { t: bars[k].t, p: ex }; rk = k; }
+        }
+        if (brk >= 0 && n - brk > 26 && rk < n - 26) continue;
+        dev.sort((x, y) => x - y);
+        best = { dir, ta, ya, m, bw: Math.min(0.05, Math.max(0.012, 2 * dev[dev.length >> 1])), brk: brk >= 0 ? { t: bars[brk].t, p: Math.exp(f(bars[brk].t)) } : null, retest, pts: pts.map(x => ({ t: bars[x.i].t, p: x.p })), now: Math.exp(now), score };
+      }
+      return best;
+    };
+    return [build(piv.lows, 1), build(piv.highs, -1)].filter(Boolean);
+  }
+
+  function keyLines(bars, L, nowT, lastPrice, K = 3) {
+    const n = bars.length;
+    if (n < 80) return [];
+    const A = atr(bars), piv = pivots(bars, L), lg = Math.log;
+    const tolAt = k => Math.min(0.035, Math.max(0.008, 0.25 * (A[k] || 0) / bars[k].c));
+    const P = [...piv.highs, ...piv.lows].filter(x => x.i + L < n).sort((a, b) => a.i - b.i).slice(-140);
+    const lc = bars.map(b => lg(b.c)), cand = [];
+    for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
+      const pa = P[a], pb = P[b];
+      if (pb.i - pa.i < n * 0.12) continue;
+      const ta = bars[pa.i].t, ya = lg(pa.p), m = (lg(pb.p) - ya) / (bars[pb.i].t - ta), f = t => ya + m * (t - ta);
+      const now = f(nowT);
+      if (Math.abs(lg(lastPrice) - now) > 0.45) continue;
+      const pts = [], dev = [];
+      let hi = 0, lo = 0;
+      for (const x of P) {
+        if (x.i < pa.i) continue;
+        const e = lg(x.p) - f(bars[x.i].t);
+        if (Math.abs(e) > tolAt(x.i)) continue;
+        if (pts.length && x.i - pts[pts.length - 1].i < L) continue;
+        pts.push(x); dev.push(Math.abs(e));
+        let side = 0;
+        for (let k = Math.max(0, x.i - L); k <= Math.min(n - 1, x.i + L); k++) side += lc[k] - f(bars[k].t);
+        x.role = side > 0 ? 's' : 'r';
+        if (side > 0) hi++; else lo++;
+      }
+      if (pts.length < 4 || hi < 2 || lo < 2) continue;
+      let cr = 0, side = 0;
+      for (let k = pa.i; k < n; k++) {
+        const d = lc[k] - f(bars[k].t), tl = tolAt(k);
+        if (Math.abs(d) <= tl) continue;
+        const s = d > 0 ? 1 : -1;
+        if (side && s !== side) cr++;
+        side = s;
+      }
+      if (cr > pts.length + 2) continue;
+      const span = pts[pts.length - 1].i - pts[0].i;
+      dev.sort((x, y) => x - y);
+      cand.push({ ta, ya, m, now: Math.exp(now), pts: pts.map(x => ({ t: bars[x.i].t, p: x.p, k: x.role })), sup: hi, res: lo, cr, first: bars[pts[0].i].t, bw: Math.min(0.045, Math.max(0.01, 2.2 * dev[dev.length >> 1])), score: pts.length * 2 + 3 * Math.min(hi, lo) + 6 * span / n - cr * 0.6 + 2 * pts[pts.length - 1].i / n });
+    }
+    cand.sort((x, y) => y.score - x.score);
+    const out = [];
+    for (const c of cand) {
+      const same = out.some(o => {
+        const t0 = Math.max(o.first, c.first);
+        return Math.abs(lg(o.now) - lg(c.now)) < 0.06 || Math.abs((o.ya + o.m * (t0 - o.ta)) - (c.ya + c.m * (t0 - c.ta))) < 0.04;
+      });
+      if (same) continue;
+      out.push(c);
+      if (out.length >= K) break;
+    }
+    return out;
+  }
+
+  function crossings(curves, t0, t1) {
+    const out = [], N = 240, lg = Math.log;
+    for (let a = 0; a < curves.length; a++) for (let b = a + 1; b < curves.length; b++) {
+      const A = curves[a], B = curves[b], g = t => { const x = A.f(t), y = B.f(t); return x > 0 && y > 0 ? lg(x) - lg(y) : NaN; };
+      let tp = t0, gp = g(t0);
+      for (let k = 1; k <= N; k++) {
+        const t = t0 + (t1 - t0) * k / N, gv = g(t);
+        if (isFinite(gp) && isFinite(gv) && gp * gv <= 0 && gp !== gv) {
+          let lo = tp, hi = t, glo = gp;
+          for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2, gm = g(mid); if (glo * gm <= 0) hi = mid; else { lo = mid; glo = gm; } }
+          const tc = (lo + hi) / 2;
+          out.push({ t: tc, p: A.f(tc), a: A, b: B });
+          break;
+        }
+        tp = t; gp = gv;
+      }
+    }
+    return out.sort((x, y) => x.t - y.t);
+  }
+
   function signals(bars, ctx, L, S) {
     const n = bars.length, out = [];
     const { rsi: R, s50, s200, volAvg } = ctx;
@@ -319,5 +445,5 @@ SV.analysis = (() => {
     };
   }
 
-  return { compute, htfTrends, arcs, signals, evaluate, indicators };
+  return { compute, htfTrends, arcs, channel, keyLines, crossings, signals, evaluate, indicators };
 })();
