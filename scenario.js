@@ -19,7 +19,19 @@ SV.scen = (() => {
   const STEPS = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800, '1M': 2629800 };
   let btcM = null;
 
+  let btcD = null;
   function setMarket(M) { btcM = M && M.length ? M : null; }
+  function setBtcDaily(D) { btcD = D && D.length ? D : null; }
+  function btcBull(t) {
+    const D = btcD;
+    if (!D) return null;
+    let k = D.length - 1;
+    while (k >= 0 && D[k].t + 86400 > t) k--;
+    if (k < 200) return null;
+    let s = 0;
+    for (let j = k - 199; j <= k; j++) s += D[j].c;
+    return D[k].c > s / 200 && D[k].c > D[k - 28].c;
+  }
 
   function regime(t) {
     const M = btcM;
@@ -265,8 +277,68 @@ SV.scen = (() => {
     return out.filter(x => !pend(x) || best[x.dir] === x).sort((x, y) => y.score - x.score);
   }
 
+  const RST = {
+    '1d': { n: 638, p50: 0.56, p100: null, p200: null, usd: null, tr: 0.58, te: 0.55 },
+    '4h': { n: 606, p50: 0.56, p100: null, p200: null, usd: null, tr: 0.6, te: 0.54 }
+  };
+  const rmem = new Map();
+  function brokenFalling(D, id) {
+    const n = D.length;
+    if (n < 270) return [];
+    const ck = (id || '') + n + ':' + D[n - 1].t;
+    if (rmem.has(ck)) return rmem.get(ck);
+    const A = SV.ind.atr(D), mem = new Map(), DAY = 86400;
+    for (let k = Math.max(260, n - 160); k <= n; k++) {
+      const d = D[k - 1], T = d.t + DAY, ad = A[k - 1] || 0, intact = new Set();
+      for (const z of SV.analysis.htfTrends(D.slice(Math.max(0, k - 2000), k), 5, 0.08, T, d.c, 45)) {
+        if (z.dir > 0) continue;
+        const key = Math.round(z.at(1.6e9) * 1e4) + ':' + z.t1;
+        intact.add(key);
+        const m = mem.get(key);
+        if (!m) mem.set(key, { at: z.at, seen: T, brk: 0 }); else if (!m.brk) m.seen = T;
+      }
+      for (const [key, m] of mem) {
+        const v = m.at(d.t);
+        if (!(v > 0)) continue;
+        if (!m.brk) {
+          if (T - m.seen > 60 * DAY) { mem.delete(key); continue; }
+          if (!intact.has(key) && d.c > v + 0.25 * ad) m.brk = T;
+        } else if (T - m.brk > 90 * DAY || d.c < v - 0.25 * ad) mem.delete(key);
+      }
+    }
+    const out = [...mem.values()].filter(m => m.brk);
+    if (rmem.size > 60) rmem.clear();
+    rmem.set(ck, out);
+    return out;
+  }
+  function retestLive(bars, ctx, D, closedN, interval, id) {
+    const st = RST[interval];
+    if (!st || !D || D.length < 270) return [];
+    const n = bars.length, c = closedN - 1, a = ctx.atr[c], price = bars[n - 1].c, out = [];
+    if (!a || c < 30 || btcBull(bars[n - 1].t) !== true) return out;
+    const base = { kind: 'retest', name: 'Kırılan günlük düşen trend · geri test', line: 'Kırılmış günlük düşen trend', dir: 1, stats: st, score: score(st), tested: true, aligned: true };
+    for (const m of brokenFalling(D, id)) {
+      let hit = null;
+      for (let j = Math.max(1, c - 5); j < n; j++) {
+        const aj = ctx.atr[j - 1] || a, lim = m.at(bars[j].t) + 0.2 * aj, pc = bars[j - 1].c;
+        if (!(lim > 0) || !(pc > lim) || pc / lim - 1 > 0.1) continue;
+        if (bars[j].l <= lim) { hit = { j, e: Math.min(lim, bars[j].o) }; break; }
+      }
+      if (hit) {
+        const ev = { i: hit.j, plan: plan(1, hit.e), lim: true }, f = follow(bars, ev, n - 1);
+        if (!f.done || c - hit.j <= 5) out.push({ ...base, state: f.done ? f.k : 'triggered', tier: f.tier, ago: Math.max(0, c - hit.j), level: hit.e, plan: ev.plan });
+        continue;
+      }
+      const lv = m.at(bars[n - 1].t) + 0.2 * a;
+      if (!(lv > 0) || price <= lv || price / lv - 1 > 0.1) continue;
+      const distA = (price - lv) / a, distP = (price - lv) / price;
+      out.push({ ...base, state: distA <= 1.5 || distP <= 0.012 ? 'near' : 'wait', distA, distP, level: lv, plan: plan(1, lv) });
+    }
+    return out.sort((x, y) => (x.state === 'triggered' ? 0 : 1) - (y.state === 'triggered' ? 0 : 1) || (x.distP || 0) - (y.distP || 0)).slice(0, 1);
+  }
+
   const strongSt = st => !!st && st.p50 >= MIN_WIN && st.n >= MIN_N && (st.tr == null || (st.tr >= MIN_SPLIT && st.te >= MIN_SPLIT));
   const good = s => !!s && s.tested && s.strong && s.aligned && strongSt(s.stats);
 
-  return { STATS, MIN_WIN, LV, STOP, TESTED, PST, TST, trendLive, strongSt, PAT_TF, PAT_RAND, PAT_ALL, score, zonesAt, live, history, good, regime, setMarket, patLive };
+  return { STATS, MIN_WIN, LV, STOP, TESTED, PST, TST, trendLive, strongSt, PAT_TF, PAT_RAND, PAT_ALL, score, zonesAt, live, history, good, regime, setMarket, setBtcDaily, btcBull, retestLive, patLive };
 })();

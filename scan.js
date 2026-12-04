@@ -45,7 +45,7 @@ SV.scan = (() => {
     const Dd = H['1d'], Dc = Dd.length > 1 && Dd[Dd.length - 1].t + 86400 > Date.now() / 1000 ? Dd.slice(0, -1) : Dd;
     const out = [];
     const { patterns } = SV.patterns.detect(bars, ctx, { pivot: 5 });
-    for (const x of [...SV.scen.patLive(patterns, bars, ctx, closedN, tf), ...SV.scen.trendLive(bars, ctx, { '1M': H['1M'], '1w': H['1w'] }, Dc, closedN, tf, 'scan' + f.m + f.s)]) {
+    for (const x of [...SV.scen.patLive(patterns, bars, ctx, closedN, tf), ...SV.scen.trendLive(bars, ctx, { '1M': H['1M'], '1w': H['1w'] }, Dc, closedN, tf, 'scan' + f.m + f.s), ...SV.scen.retestLive(bars, ctx, Dc, closedN, tf, 'scan' + f.m + f.s)]) {
       if (!['triggered', 'near', 'trying'].includes(x.state)) continue;
       out.push({ f, tf, key: x.dir < 0 ? 'short' : 'long', sc: x, pat: true, price: bars[n - 1].c, t: null });
     }

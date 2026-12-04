@@ -573,6 +573,7 @@ async function loadBtcMonthly() {
       if (!r.ok) continue;
       btcM = (await r.json()).map(parse); btcAt = Date.now();
       SV.scen.setMarket(btcM);
+      try { const d = await fetch(`${base}?symbol=BTCUSDT&interval=1d&limit=400`); if (d.ok) SV.scen.setBtcDaily((await d.json()).map(parse).filter(b => b.t + 86400 <= Date.now() / 1000)); } catch (e) {}
       if (bars.length && res) { scenHist = null; indexSignals(); renderSignals(); computeHtf(); }
       return;
     } catch (e) {}
@@ -621,6 +622,8 @@ function scenCard(sc, key) {
 }
 function patStateTxt(x) {
   const lg = x.dir > 0, tierName = ['', '+50 $', '+100 $', '+200 $'];
+  if (x.kind === 'retest' && x.state === 'triggered') return ['go', `Limit doldu · ${x.ago ? x.ago + ' mum önce' : 'son kapanan mumda'}, ${SV.fmt(x.plan.entry)} fiyatından${x.tier ? ` · ${tierName[x.tier]} kademesi görüldü` : ''}`];
+  if (x.kind === 'retest' && (x.state === 'near' || x.state === 'wait')) return [x.state, `${x.state === 'near' ? 'Yaklaşıyor' : 'Bekleniyor'} · limit alış ${SV.fmt(x.level)} (${x.distA.toFixed(1).replace('.', ',')} ATR, −${(x.distP * 100).toFixed(1).replace('.', ',')}%)`];
   if (x.state === 'triggered') return ['go', `Giriş oluştu · ${x.ago ? x.ago + ' mum önce' : 'son kapanan mumda'}, ${SV.fmt(x.plan.entry)} fiyatından${x.tier ? ` · ${tierName[x.tier]} kademesi görüldü` : ''}`];
   if (x.state === 'trying') return ['in', `Kırılıyor · mum ${SV.fmt(x.level)} ${lg ? 'üstünde' : 'altında'} kapanırsa giriş oluşur`];
   if (x.state === 'near' || x.state === 'wait') return [x.state, `${x.state === 'near' ? 'Yaklaşıyor' : 'Bekleniyor'} · fiyat ${SV.fmt(x.level)} ${lg ? 'üstünde' : 'altında'} kapanırsa ${lg ? 'long' : 'short'} (${x.distA.toFixed(1).replace('.', ',')} ATR, ${SV.pct(x.distP * 100 * (lg ? 1 : -1))})`];
@@ -630,7 +633,7 @@ function patStateTxt(x) {
 }
 function patCard(x) {
   const key = x.dir > 0 ? 'long' : 'short', lg = x.dir > 0, p = x.plan, st = x.stats, [stc, stt] = patStateTxt(x);
-  const strong = SV.scen.strongSt(st), tr = x.kind === 'trend';
+  const strong = SV.scen.strongSt(st), tr = x.kind === 'trend', rt = x.kind === 'retest';
   const tier = strong ? '<span class="tier ok">Güçlü</span>' : `<span class="tier mid">Orta${st.n < 60 ? ' · az örnek' : ''}</span>`;
   const row = cpRow;
   const mk = x.aligned == null ? '' : `<ul class="ck"><li class="${x.aligned ? 'ok' : 'no'}">${x.aligned ? '✓' : '✗'} Piyasa yönünde</li></ul>`;
@@ -638,15 +641,15 @@ function patCard(x) {
   return `<div class="plan ${key} pat${x.state === 'triggered' && strong ? ' good' : ''}">
     <h3>${lg ? 'Long' : 'Short'} · ${x.name} ${tier}</h3>
     <p class="st ${stc}">${stt}</p>
-    <p class="zn">${tr ? `${x.line} (${x.touches} temas)` : 'Formasyon sınırı'}</p>${mk}
+    <p class="zn">${tr ? `${x.line} (${x.touches} temas)` : rt ? `${x.line} · BTC boğa` : 'Formasyon sınırı'}</p>${mk}
     <table class="lvt"><thead><tr><th></th><th>Fiyat</th><th>Olasılık</th></tr></thead><tbody>
-      ${row(x.state === 'triggered' ? 'Giriş' : lg ? 'Üstünde kapanış' : 'Altında kapanış', p.entry, null)}
+      ${row(x.state === 'triggered' ? 'Giriş' : rt ? 'Limit' : lg ? 'Üstünde kapanış' : 'Altında kapanış', p.entry, null)}
       ${row('Stop −50 $', p.stop, null, 'down')}
       ${row('+50 $', p.lv[0], st.p50, 'up')}
       ${row('+100 $', p.lv[1], st.p100, 'up')}
       ${row('+200 $', p.lv[2], st.p200, 'up')}
     </tbody></table>
-    <p class="meta">30 günde ort. ${usdTxt(st.usd)} / işlem · ${st.n.toLocaleString('tr-TR')} örnek${st.n < 60 ? ' · <b>az örnek</b>' : ''}</p>
+    <p class="meta">${st.usd != null ? `30 günde ort. ${usdTxt(st.usd)} / işlem · ` : ''}${st.n.toLocaleString('tr-TR')} örnek${st.n < 60 ? ' · <b>az örnek</b>' : ''}${rt ? ' · rastgele %49' : ''}</p>
     <button class="btn sm" data-plan="${x.key}">Grafiğe çiz</button></div>`;
 }
 function marketBox() {
@@ -721,7 +724,7 @@ function renderIdeaInner() {
     <p class="bias ${bias[0]}" title="${why.join(', ')}">Bu grafikte kısa vade: <b>${bias[1]}</b></p>
     ${orangeLine()}`;
   const Dh = htfRaw['1d'], Dc = Dh && Dh.length > 1 && Dh[Dh.length - 1].t + STEP['1d'] > Date.now() / 1000 ? Dh.slice(0, -1) : Dh;
-  const pats = [...SV.scen.patLive(res.patterns, bars, res.ctx, closedCount(), S.interval), ...SV.scen.trendLive(bars, res.ctx, htfPair(), Dc, closedCount(), S.interval, S.market + S.symbol)];
+  const pats = [...SV.scen.patLive(res.patterns, bars, res.ctx, closedCount(), S.interval), ...SV.scen.trendLive(bars, res.ctx, htfPair(), Dc, closedCount(), S.interval, S.market + S.symbol), ...(Dc ? SV.scen.retestLive(bars, res.ctx, Dc, closedCount(), S.interval, S.market + S.symbol) : [])];
   pats.forEach((x, j) => { x.key = 'p' + j; idea.plans[x.key] = { type: x.dir > 0 ? 'long' : 'short', entry: x.plan.entry, stop: x.plan.stop, target: x.plan.lv[1] }; });
   const col = (key, dir) => {
     const zs = L[key], items = [{ s: zs && zs.plan ? SV.scen.score(zs.stats) : -1, h: scenCard(zs, key) }, ...pats.filter(x => x.dir === dir).map(x => ({ s: x.score, h: patCard(x) }))];
