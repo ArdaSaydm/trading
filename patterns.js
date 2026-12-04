@@ -278,6 +278,8 @@ SV.patterns = (() => {
     });
   }
 
+  const FLAT = ['hs', 'ihs', 'dtop', 'dbot', 'ttop', 'tbot', 'cup', 'round', 'diatop', 'diabot'];
+
   function outlook(p, last) {
     const st = STATS[p.type], neck = ['hs', 'ihs', 'dtop', 'dbot', 'ttop', 'tbot'].includes(p.type);
     if (!st) return null;
@@ -314,7 +316,8 @@ SV.patterns = (() => {
     for (const p of kept) {
       p.name = NAMES[p.type];
       const ps = p.pts.map(q => q.p), lo = Math.min(...ps), hi = Math.max(...ps), pad = (hi - lo) * 0.5;
-      if (p.status === 'forming' && (last > hi + pad || last < lo - pad || (BIAS[p.type] > 0 && last < lo) || (BIAS[p.type] < 0 && last > hi))) p.status = 'expired';
+      const flat = FLAT.includes(p.type);
+      if (flat && p.status === 'forming' && (last > hi + pad || last < lo - pad || (BIAS[p.type] > 0 && last < lo) || (BIAS[p.type] < 0 && last > hi))) p.status = 'expired';
       if (p.status === 'confirmed' && (p.bull ? last < lo : last > hi)) p.status = 'failed';
       p.outlook = outlook(p, last);
       p.active = (p.status === 'forming' && p.last >= n - 1 - 40) || (p.status === 'confirmed' && p.brk >= n - 1 - 30);

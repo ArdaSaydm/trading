@@ -402,7 +402,8 @@ async function loadHtf(force) {
   const base = EXT[S.market] ? null : API[S.market].rest[0];
   await Promise.all([...HTF.map(async ([k]) => {
     try {
-      const data = EXT[S.market] ? (await EXT[S.market](S.symbol, k)).slice(k === '1d' ? -2000 : -1000) : await fetchHistory(base, k, k === '1d' ? 2000 : 1000);
+      const n = k === '1d' ? 2000 : 1000, safe = b => fetchHistory(b, k, n).catch(() => []);
+      const data = EXT[S.market] ? (await EXT[S.market](S.symbol, k)).slice(-n) : S.market === 'futures' ? (([a, b]) => a.length > b.length ? a : b)(await Promise.all([safe(base), safe(API.spot.rest[0])])) : await fetchHistory(base, k, n);
       if (htfKey === key) htfRaw[k] = data;
     } catch (e) {}
   }), (async () => {

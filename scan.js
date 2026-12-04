@@ -25,7 +25,11 @@ SV.scan = (() => {
   async function htf(m, s) {
     const key = m + s, c = htfCache[key];
     if (c && Date.now() - c.at < 3600e3) return c.data;
-    const [M, W, Dd] = await Promise.all([klines(m, s, '1M', 300), klines(m, s, '1w', 500), klines(m, s, '1d', 600)]);
+    const one = async (iv, n) => {
+      const [a, b] = await Promise.all([klines(m, s, iv, n).catch(() => null), m === 'futures' ? klines('spot', s, iv, n).catch(() => null) : null]);
+      return (b && b.length) > (a && a.length) ? b : a;
+    };
+    const [M, W, Dd] = await Promise.all([one('1M', 300), one('1w', 500), one('1d', 600)]);
     const data = { '1M': M || [], '1w': W || [], '1d': Dd || [] };
     htfCache[key] = { at: Date.now(), data };
     return data;
