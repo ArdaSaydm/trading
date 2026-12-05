@@ -182,7 +182,27 @@ async function cmc(q) {
   return (j.data && j.data.quotes) || [];
 }
 const spans = (from, to, span) => { const w = []; for (let b = to; b > from; b -= span) w.push([Math.max(from, b - span), b]); return w; };
+let tvCap = { at: 0, v: {} };
+async function tvCapNow() {
+  if (Date.now() - tvCap.at < 30000) return tvCap.v;
+  const ids = ['TOTAL', 'TOTAL2', 'TOTAL3', 'BTC.D', 'ETH.D', 'USDT.D', 'USDC.D'];
+  const r = await fetch('https://scanner.tradingview.com/global/scan', { method: 'POST', body: JSON.stringify({ symbols: { tickers: ids.map(x => 'CRYPTOCAP:' + x) }, columns: ['close', 'change'] }), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return tvCap.v;
+  const v = {};
+  for (const x of (await r.json()).data || []) { const id = x.s.replace('CRYPTOCAP:', ''), c = /TOTAL/.test(id) ? x.d[0] / 1e9 : x.d[0]; if (c > 0) v[id] = { c, ch: isFinite(x.d[1]) ? x.d[1] : null }; }
+  const a = v['USDT.D'], b = v['USDC.D'];
+  if (a && b) { const pa = a.ch != null ? a.c / (1 + a.ch / 100) : null, pb = b.ch != null ? b.c / (1 + b.ch / 100) : null; v['USDT.D+USDC.D'] = { c: a.c + b.c, ch: pa && pb ? ((a.c + b.c) / (pa + pb) - 1) * 100 : null }; }
+  tvCap = { at: Date.now(), v };
+  return v;
+}
 async function fetchCap(sym, iv, short) {
+  const out = await fetchCapRaw(sym, iv, short);
+  if (sym === 'VIX' || !out.length) return out;
+  const tv = await tvCapNow().catch(() => null), k = tv && tv[sym], f = k ? k.c / out[out.length - 1].c : 1;
+  if (f > 0.5 && f < 2 && f !== 1) for (const b of out) { b.o *= f; b.h *= f; b.l *= f; b.c *= f; }
+  return out;
+}
+async function fetchCapRaw(sym, iv, short) {
   if (!CAPS[sym]) throw Object.assign(new Error('Gösterge yok'), { fatal: true });
   if (sym === 'VIX') return fetchYahoo('^VIX', iv, short);
   const [src, ss, cs] = CI[iv], now = Math.floor(Date.now() / 1000);
@@ -1149,7 +1169,8 @@ function header() {
   const now = Date.now() / 1000, mine = htfKey === S.market + S.symbol, H4 = mine ? htfRaw['4h'] : null, Dd = mine ? htfRaw['1d'] : null;
   const roll = B => (B.find(b => b.t >= now - 86400) || B[0]).o;
   const ref = STEP[S.interval] < 86400 ? roll(bars) : H4 && H4.length > 7 ? roll(H4) : S.interval === '1d' ? (bars.length > 1 ? bars[bars.length - 2].c : last.o) : Dd && Dd.length > 1 ? Dd[Dd.length - 2].c : last.o;
-  const ch = (last.c - ref) / ref * 100;
+  const tvc = S.market === 'cap' && tvCap.v[S.symbol] && tvCap.v[S.symbol].ch != null ? tvCap.v[S.symbol].ch : null;
+  const ch = tvc != null ? tvc : (last.c - ref) / ref * 100;
   $('px').textContent = SV.fmt(last.c);
   $('chg').textContent = `${SV.pct(ch)} 24s`;
   $('chg').className = 'chg num ' + (ch >= 0 ? 'up' : 'down');
