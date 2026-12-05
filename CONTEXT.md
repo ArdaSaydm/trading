@@ -668,3 +668,10 @@ Araştırmada (grafikteki nesneleri kart kaynağı olarak test eden tur) tek ge�
 - Kart: fiyat çizginin üstünde ve %10 içindeyken limit alış = çizgi + 0,2 ATR (grafik zaman dilimi), ilk değişte dolar; uygulama planı (%5 stop, +50/+100/+200 $, 30 gün).
 - Şart: BTC boğa = BTC günlük kapanış > SMA200 ve 28 günlük getiri > 0 (`setBtcDaily`, `btcBull`). Boğa dışında aynı kural %49 (rastgele), o yüzden kart çıkmaz.
 - Oran: 1G n 638 %56 (2023 öncesi %58 / sonrası %55, rastgele %49), 4s n 606 %56 (%60 / %54). Coin başına ayda ~0,3. Kartta "rastgele %49" yazar.
+
+### Gösterge ve 24s değişim düzeltmesi (5 Aralık 2026)
+
+Kullanıcı: "Grafikteki oranlar ile izleme listesindekiler aynı değil." USDT.D grafiği 9,25, izleme listesi 11,11 gösteriyordu.
+- **Sebep:** günlük/haftalık/aylık gösterge grafikleri CMC günlük toplam piyasa değerini kullanıyordu; günün noktası gün içinde güncellenmiyor (sert düşüş gününde dünkü 1,86T toplamına bugünkü USDT bölünüyordu). `fetchCap` artık günlük kaynakta son 2 günün saatlik global ve stablecoin verisini de ekler. Kalan ~%2 fark kaynak farkı (CMC toplamı TradingView CRYPTOCAP'ten biraz büyük).
+- **Başlık "24s":** önceden 24 saat önceki mumun açılışıydı; 1G'de bu dünkü mumun açılışı (≈ 2 günlük değişim), 1H/1A'da hafta/ay başı. Artık her zaman diliminde kayan 24 saat: 1 saatlik ve altı grafikte kendi mumlarından, 1G ve üstünde 4 saatlik veriden (`htfRaw['4h']`, BIST/göstergede dünkü günlük kapanış).
+- Tarayıcıda tarandı: BTC 5d–1A, USDT.D 1G/4s, VIX, BIST XU100 1G/4s, NVDA ve XAU vadeli, tüm İşlemler sekmeleri, formasyon rehberi; konsol hatası yok.

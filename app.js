@@ -189,6 +189,7 @@ async function fetchCap(sym, iv, short) {
   const want = short ? 3 * 86400 + 4 * cs : src === '1d' ? now - 1367020800 : Math.min(8 * 1800 * ss, (S.depth + 60) * cs);
   const from = Math.max(1367020800, now - want);
   const G = (await Promise.all(spans(from, now, 1800 * ss).map(([a, b]) => cmc(`t=g&iv=${src}&a=${a}&b=${b}`)))).flat();
+  if (src === '1d') G.push(...await cmc(`t=g&iv=1h&a=${now - 2 * 86400}&b=${now}`).catch(() => []));
   const pts = [];
   for (const x of G) {
     const q = x.quote && x.quote[0];
@@ -202,6 +203,7 @@ async function fetchCap(sym, iv, short) {
   for (const id of ids) {
     const civ = src === '1d' ? '1d' : '1h', span = civ === '1d' ? 700 * 86400 : 80 * 86400;
     const Q = (await Promise.all(spans(P[0].t - 86400, now, span).map(([a, b]) => cmc(`t=c&id=${id}&iv=${civ}&a=${a}&b=${b}`)))).flat();
+    if (civ === '1d') Q.push(...await cmc(`t=c&id=${id}&iv=1h&a=${now - 2 * 86400}&b=${now}`).catch(() => []));
     stab[id] = Q.map(x => [Date.parse(x.timeClose || x.timeOpen) / 1000, x.quote && x.quote.marketCap]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]);
   }
   const at = (arr, t) => { let lo = 0, hi = arr.length - 1, r = arr.length ? arr[0][1] : 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m][0] <= t) { r = arr[m][1]; lo = m + 1; } else hi = m - 1; } return r; };
@@ -1144,8 +1146,10 @@ $('pats').addEventListener('click', e => {
 function header() {
   if (!bars.length) return;
   const last = bars[bars.length - 1];
-  const ref = bars.find(b => b.t >= last.t - 86400) || bars[0];
-  const ch = (last.c - ref.o) / ref.o * 100;
+  const now = Date.now() / 1000, mine = htfKey === S.market + S.symbol, H4 = mine ? htfRaw['4h'] : null, Dd = mine ? htfRaw['1d'] : null;
+  const roll = B => (B.find(b => b.t >= now - 86400) || B[0]).o;
+  const ref = STEP[S.interval] < 86400 ? roll(bars) : H4 && H4.length > 7 ? roll(H4) : S.interval === '1d' ? (bars.length > 1 ? bars[bars.length - 2].c : last.o) : Dd && Dd.length > 1 ? Dd[Dd.length - 2].c : last.o;
+  const ch = (last.c - ref) / ref * 100;
   $('px').textContent = SV.fmt(last.c);
   $('chg').textContent = `${SV.pct(ch)} 24s`;
   $('chg').className = 'chg num ' + (ch >= 0 ? 'up' : 'down');
