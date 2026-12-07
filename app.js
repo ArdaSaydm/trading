@@ -1260,7 +1260,7 @@ function aiRender(t) {
     const k = s.title.toLocaleLowerCase('tr-TR'), head = s.title ? `<h4>${aiInl(s.title)}</h4>` : '';
     if (/fikir/.test(k)) return `<section class="aisec ai-ideas">${head}<div class="aiideas">${aiIdeas(s.lines)}</div></section>`;
     if (/seviye/.test(k)) return `<section class="aisec ai-lv">${head}${aiLevels(s.lines)}</section>`;
-    if (/pozisyon/.test(k)) return `<section class="aisec ai-pos">${head}${aiMd(s.lines.join('\n'))}</section>`;
+    if (/pozisyon|emir/.test(k)) return `<section class="aisec ai-pos">${head}${aiMd(s.lines.join('\n'))}</section>`;
     return `<section class="aisec ${/genel/.test(k) ? 'ai-gen' : /risk/.test(k) ? 'ai-risk' : ''}">${head}${aiMd(s.lines.join('\n'))}</section>`;
   }).join('')}</div>`;
 }
@@ -1344,7 +1344,14 @@ function aiPositions(f, d, price) {
     if (left <= t.qty * 1e-9) continue;
     out.push(`Elle girilen ${t.side === 'long' ? 'Long' : 'Short'} · kalan miktar ${+left.toPrecision(6)} · giriş ${f(t.entry)} · açılış ${t.t ? d(t.t) : '-'} · K/Z ${SV.pct((t.side === 'long' ? 1 : -1) * (price - t.entry) / t.entry * 100)}`);
   }
-  for (const o of st.hl.open || []) if (o.symbol === S.symbol) out.push(`Açık emir: ${o.buy ? 'alış' : 'satış'} ${o.type}${o.reduce ? ' (sadece azalt)' : ''} · fiyat ${f(o.px)} · miktar ${o.sz}`);
+  const posQ = (st.hl.positions || []).filter(p => p.symbol === S.symbol).reduce((a, p) => a + p.qty, 0);
+  for (const o of st.hl.open || []) {
+    if (o.symbol !== S.symbol) continue;
+    const dist = (o.px - price) / price * 100, age = o.t ? Math.max(0, Math.round((Date.now() - o.t) / 864e5)) : null;
+    const kind = o.tpsl ? 'pozisyon TP/SL' : /take profit/i.test(o.type) ? 'kâr al' : /stop/i.test(o.type) ? 'stop' : 'limit';
+    const px = o.trigger ? ` · tetik ${f(o.trigger)}${o.limit && Math.abs(o.limit - o.trigger) / o.trigger > 1e-4 ? `, limit ${f(o.limit)}` : ''}` : ` · fiyat ${f(o.px)}`;
+    out.push(`Açık emir: ${o.buy ? 'alış' : 'satış'} · ${o.type} (${kind})${o.reduce ? ' · sadece azalt' : ''}${px} · miktar ${o.sz} (${Math.round(o.sz * o.px)} $${posQ > 0 && o.reduce ? `, pozisyonun %${Math.round(o.sz / posQ * 100)}'i` : ''}) · fiyata uzaklık ${SV.pct(dist)}${age != null ? ` · ${age ? age + ' gün önce' : 'bugün'} verildi` : ''}`);
+  }
   return out;
 }
 function aiPrompt() {
