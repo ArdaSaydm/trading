@@ -1149,7 +1149,9 @@ function renderPatterns() {
     const out = o && o.target != null ? `<span class="why"><b class="${o.dir > 0 ? 'up' : 'down'}">${o.dir > 0 ? '↑' : '↓'} Hedef ${SV.fmt(o.target)} (${SV.pct((o.target - lc) / lc * 100)})${o.prob != null ? ` · olasılık %${Math.round(o.prob * 100)}` : ''}</b></span>` : p.target != null ? `<span class="why">Hedef ${SV.fmt(p.target)} (${SV.pct((p.target - lc) / lc * 100)})</span>` : '';
     return `<li><button data-hp="${j}"><span class="tag ${p.bull === true ? 'buy' : p.bull === false ? 'sell' : 'neu'}">${p.tf} · ${p.name}</span><span class="st act">Aktif · ${PST[p.status]}</span><time>${dtf.format(p.tEnd * 1000)}</time>${out}</button></li>`;
   }).join('') : '';
-  $('pats').innerHTML = hp + (act.length ? act.map(row).join('') : '') + old.map(row).join('');
+  $('pats').innerHTML = hp + (act.length ? act.map(row).join('') : '') + old.map(row).join('') || '<li class="empty">—</li>';
+  const tb = $('tradesTabs').querySelector('[data-v="pat"]'), np = act.length + (S.layers.patHtf && htf.pats ? htf.pats.length : 0);
+  if (tb) tb.textContent = np ? `Formasyonlar (${np})` : 'Formasyonlar';
 }
 $('pats').addEventListener('click', e => {
   if (e.target.closest('button[data-hp]')) { overlay.invalidate(); return; }
