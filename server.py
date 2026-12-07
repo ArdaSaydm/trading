@@ -232,7 +232,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8"))
-            sym, prompt = str(body.get("sym") or ""), str(body.get("prompt") or "")
+            sym, prompt, force = str(body.get("sym") or ""), str(body.get("prompt") or ""), bool(body.get("force"))
         except (ValueError, AttributeError):
             self.send_json(400, {"error": "invalid json"})
             return
@@ -241,7 +241,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         with AI_LOCK:
             rows = ai_rows(sym)
-            if rows["today"]:
+            if rows["today"] and not force:
                 self.send_json(200, {**rows, "cached": True})
                 return
             key = ai_key()
@@ -272,7 +272,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(502, {"error": "DeepSeek boş yanıt verdi"})
                 return
             with LOCK, db() as con:
-                con.execute("INSERT OR IGNORE INTO ai (sym, day, text) VALUES (?, ?, ?)", (sym, today(), text))
+                con.execute("INSERT OR REPLACE INTO ai (sym, day, text, created) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", (sym, today(), text))
             self.send_json(200, ai_rows(sym))
 
     def do_POST(self):

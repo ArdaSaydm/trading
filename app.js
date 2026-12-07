@@ -1229,9 +1229,9 @@ function aiMd(t) {
 function aiShow(r, err) {
   if (r) aiLast = r;
   const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
-  b.disabled = aiBusy || !!cur;
-  b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Bugün yapıldı' : 'AI analizi yap';
-  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiRender(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
+  b.disabled = aiBusy;
+  b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Yeniden analiz et' : 'AI analizi yap';
+  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' + (x.created ? ' · ' + new Date(x.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiRender(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
 }
 async function aiLoad() {
   const k = aiKey();
@@ -1294,7 +1294,7 @@ $('aiBtn').addEventListener('click', async () => {
   if (!prompt) { aiShow(null, 'Günlük veri yükleniyor, birkaç saniye sonra tekrar dene.'); return; }
   aiBusy = true; aiShow();
   try {
-    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sym: k, prompt }) });
+    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sym: k, prompt, force: !!(aiLast && aiLast.today) }) });
     const j = await r.json().catch(() => ({}));
     aiBusy = false;
     if (k !== aiKey()) return;
