@@ -1331,7 +1331,13 @@ async function aiLoad() {
 function aiPositions(f, d, price) {
   const st = SV.trades._state ? SV.trades._state() : null, out = [];
   if (!st) return out;
-  for (const p of st.hl.positions || []) if (p.symbol === S.symbol) out.push(`Hyperliquid ${p.side === 'long' ? 'Long' : 'Short'} · miktar ${p.qty} · giriş ${f(p.entry)} · kaldıraç ${p.lev || '-'}x · gerçekleşmemiş K/Z ${Math.round(p.upnl)} $ (${SV.pct((p.side === 'long' ? 1 : -1) * (price - p.entry) / p.entry * 100)})${p.liq ? ` · likidasyon ${f(p.liq)}` : ''}`);
+  const rk = SV.trades.risk ? SV.trades.risk() : null;
+  for (const p of st.hl.positions || []) {
+    if (p.symbol !== S.symbol) continue;
+    const val = p.qty * price, liqD = p.liq ? Math.abs(price - p.liq) / price * 100 : null;
+    out.push(`Hyperliquid ${p.side === 'long' ? 'Long' : 'Short'} · miktar ${p.qty} · giriş ${f(p.entry)} · pozisyon değeri ${Math.round(val)} $${rk && rk.total > 0 ? ` (hesap değerinin %${Math.round(val / rk.total * 100)}'i, bu pozisyonun efektif kaldıracı ${(val / rk.total).toFixed(2)}x)` : ''} · gerçekleşmemiş K/Z ${Math.round(p.upnl)} $ (${SV.pct((p.side === 'long' ? 1 : -1) * (price - p.entry) / p.entry * 100)})${p.liq ? ` · likidasyon ${f(p.liq)} (fiyata %${liqD.toFixed(0)} uzak)` : ''}${p.lev ? ` · kaldıraç ayarı ${p.lev}x (${p.levType === 'cross' ? 'cross' : p.levType || 'cross'}; sadece üst sınır, gerçek riski göstermez)` : ''}`);
+  }
+  if (rk && rk.total > 0 && (st.hl.positions || []).length) out.push(`Hesap geneli: hesap değeri ${Math.round(rk.total)} $, toplam pozisyon büyüklüğü ${Math.round(rk.ntl)} $, efektif kaldıraç ${rk.lev != null ? rk.lev.toFixed(2) : '-'}x, teminat oranı ${rk.mr != null ? '%' + (rk.mr * 100).toFixed(1) : '-'} (%100 olursa likidasyon)`);
   for (const t of st.manual || []) {
     if (t.symbol !== S.symbol) continue;
     const left = t.qty - (t.closes || []).reduce((a, c) => a + c.q, 0);

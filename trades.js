@@ -259,6 +259,19 @@ SV.trades = (() => {
   }
 
   const all = () => [...hl.positions.map(withHistory), ...manual.map(view)];
+  function risk() {
+    if (!hl.address || !hl.acct) return null;
+    const a = hl.acct;
+    let live = 0, ntl = 0;
+    for (const p of all().filter(p => p.src === 'Hyperliquid')) { const s = stats(p); live += s.px != null ? s.open : p.upnl || 0; ntl += (s.px != null ? s.px : p.entry) * p.qty; }
+    if (/unified|portfolio/i.test(hl.mode)) {
+      if (!hl.spot) return null;
+      const total = hl.spot.usdc + hl.spot.other + live - a.upnl, coll = hl.spot.usdc - a.iso;
+      return { total, ntl, lev: total > 0 ? ntl / total : null, mr: coll > 0 && a.maint ? a.maint / coll : null };
+    }
+    const perp = a.value - a.upnl + live, total = perp + (hl.spot ? hl.spot.usdc + hl.spot.other : 0);
+    return { total, ntl, lev: perp > 0 ? ntl / perp : null, mr: perp > 0 ? a.maint / perp : null };
+  }
 
   function closedManual() {
     return manual.map(view).filter(v => v.done && v.closes && v.closes.length).map(v => {
@@ -536,5 +549,5 @@ SV.trades = (() => {
     render();
   }
 
-  return { init, tick, render, syncLines, refreshTickers, stats, mapCoin, closedManual, post: hlPost, tab: () => tabNow, show: t => setTab(t), isOpen: () => open, util: { num, usd, esc, qtyTxt }, _state: () => ({ manual, hl }) };
+  return { init, tick, render, syncLines, refreshTickers, stats, mapCoin, closedManual, post: hlPost, tab: () => tabNow, show: t => setTab(t), isOpen: () => open, util: { num, usd, esc, qtyTxt }, _state: () => ({ manual, hl }), risk };
 })();
