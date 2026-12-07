@@ -243,11 +243,15 @@ class Handler(SimpleHTTPRequestHandler):
             if not key:
                 self.send_json(500, {"error": "DEEPSEEK_API_KEY tanımlı değil"})
                 return
-            payload = json.dumps({"model": AI_MODEL, "temperature": 0.3, "max_tokens": 1800, "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": prompt}]}).encode("utf-8")
+            payload = json.dumps({"model": AI_MODEL, "temperature": 0.3, "max_tokens": 16000, "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": prompt}]}).encode("utf-8")
             req = urllib.request.Request("https://api.deepseek.com/chat/completions", data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key}, method="POST")
             try:
-                with urllib.request.urlopen(req, timeout=180) as r:
-                    text = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
+                with urllib.request.urlopen(req, timeout=600) as r:
+                    choice = json.loads(r.read().decode("utf-8"))["choices"][0]
+                text = (choice.get("message", {}).get("content") or "").strip()
+                if not text and choice.get("finish_reason") == "length":
+                    self.send_json(502, {"error": "DeepSeek yanıt sınırına takıldı (düşünme çok uzun sürdü)"})
+                    return
             except urllib.error.HTTPError as e:
                 detail = ""
                 try:
