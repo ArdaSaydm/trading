@@ -1268,7 +1268,7 @@ function aiMd(t) {
   const out = [];
   let ul = false;
   for (const raw of String(t).split('\n')) {
-    const l = raw.trim(), inl = x => aiEsc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const l = raw.trim(), inl = aiInl;
     const li = l.match(/^([-*•]|\d+[.)])\s+(.*)/);
     if (!li && ul) { out.push('</ul>'); ul = false; }
     if (!l) continue;
