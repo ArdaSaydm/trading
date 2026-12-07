@@ -96,6 +96,44 @@ SV.patterns = (() => {
     }
   }
 
+  function findMacroHS(bars, A, piv, out) {
+    const n = bars.length, lg = Math.log;
+    for (const top of [true, false]) {
+      const ext = top ? piv.highs : piv.lows, sg = top ? 1 : -1, val = k => top ? bars[k].h : bars[k].l;
+      const worse = (x, y) => sg * (x - y) < 0;
+      for (const H of ext) {
+        if (H.i < 20 || H.i > n - 10) continue;
+        let best = null;
+        const L = ext.filter(x => x.i < H.i - 8 && x.i >= H.i - 300 && worse(x.p, H.p));
+        const R = ext.filter(x => x.i > H.i + 8 && x.i <= H.i + 300 && worse(x.p, H.p));
+        for (const ls of L) {
+          let clean = true, t1 = null;
+          for (let k = ls.i + 1; k < H.i; k++) { if (sg * (val(k) - H.p) > 0) { clean = false; break; } const v = top ? bars[k].l : bars[k].h; if (!t1 || sg * (t1.p - v) > 0) t1 = { i: k, p: v }; }
+          if (!clean || !t1) continue;
+          for (const rs of R) {
+            let ok = true, t2 = null;
+            for (let k = H.i + 1; k < rs.i; k++) { if (sg * (val(k) - H.p) > 0) { ok = false; break; } const v = top ? bars[k].l : bars[k].h; if (!t2 || sg * (t2.p - v) > 0) t2 = { i: k, p: v }; }
+            if (!ok || !t2) continue;
+            const neck = Math.sqrt(t1.p * t2.p), hh = sg * lg(H.p / neck), hl = sg * lg(ls.p / neck), hr = sg * lg(rs.p / neck);
+            if (hh < 0.12 || hh * neck * (top ? 1 : 1 / Math.exp(hh)) < 3 * (A[H.i] || 0)) continue;
+            if (hl < 0.3 * hh || hr < 0.3 * hh || hh - hl < 0.15 * hh || hh - hr < 0.15 * hh) continue;
+            if (Math.abs(lg(ls.p / rs.p)) > 0.5 * hh || Math.abs(lg(t1.p / t2.p)) > 0.6 * hh) continue;
+            const lt = H.i - ls.i, rt = rs.i - H.i;
+            if (lt / rt > 3 || rt / lt > 3 || rs.i - ls.i < 40) continue;
+            let after = true;
+            for (let k = rs.i + 1; k < n; k++) if (sg * (val(k) - rs.p) > 0 && k - rs.i < 4) { after = false; break; }
+            if (!after) continue;
+            const span = rs.i - ls.i;
+            if (!best || span > best.span) best = { span, ls, t1, rs, t2 };
+          }
+        }
+        if (!best) continue;
+        const pts = [best.ls, { ...best.t1, kind: top ? 'l' : 'h' }, H, { ...best.t2, kind: top ? 'l' : 'h' }, best.rs];
+        out.push(neckPattern(top ? 'hs' : 'ihs', bars, A, pts, best.t1, best.t2, H));
+      }
+    }
+  }
+
   function findBounded(bars, A, seq, j, out) {
     if (j < 4) return;
     const P = seq.slice(j - 4, j + 1), H = P.filter(p => p.kind === 'h'), Lw = P.filter(p => p.kind === 'l');
@@ -300,11 +338,12 @@ SV.patterns = (() => {
 
   function detect(bars, ctx, S) {
     const n = bars.length, A = ctx.atr;
-    const seq = alternate(pivots(bars, S.pivot));
+    const piv0 = pivots(bars, S.pivot), seq = alternate(piv0);
     const cand = [];
     for (let j = 2; j < seq.length; j++) { findNeck(bars, A, seq, j, cand); findBounded(bars, A, seq, j, cand); findDiamond(bars, A, seq, j, cand); }
     findFlags(bars, A, seq, cand);
     findCup(bars, A, seq, cand);
+    findMacroHS(bars, A, piv0, cand);
     cand.sort((x, y) => PRIO[y.type] - PRIO[x.type] || y.last - x.last);
     const kept = [];
     for (const c of cand) {
