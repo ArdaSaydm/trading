@@ -29,6 +29,7 @@ YF_I = {"5m", "15m", "60m", "1d", "1wk", "1mo"}
 YF_R = {"5d", "1mo", "2y", "60d", "730d", "max"}
 CG_LOCK = threading.Lock()
 AI_LOCK = threading.Lock()
+AI_MODEL = "deepseek-v4-pro"
 AI_SYSTEM = (
     "Sen deneyimli bir teknik analistsin. Kullanıcı kripto, hisse ve göstergeleri 2 ay ile 1 yıl arası tutar; "
     "hedeflerini sabit yüzdeyle değil dirençlere, trend çizgilerine ve formasyon hedeflerine göre belirler. "
@@ -45,6 +46,18 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT DEFAULT CURRENT_TIMESTAMP)")
     con.execute("CREATE TABLE IF NOT EXISTS ai (sym TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (sym, day))")
     return con
+
+
+def ai_key():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            v = winreg.QueryValueEx(k, "DEEPSEEK_API_KEY")[0]
+            if v and v.strip():
+                return v.strip()
+    except (ImportError, OSError):
+        pass
+    return os.environ.get("DEEPSEEK_API_KEY", "").strip()
 
 
 def today():
@@ -226,17 +239,22 @@ class Handler(SimpleHTTPRequestHandler):
             if rows["today"]:
                 self.send_json(200, {**rows, "cached": True})
                 return
-            key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+            key = ai_key()
             if not key:
                 self.send_json(500, {"error": "DEEPSEEK_API_KEY tanımlı değil"})
                 return
-            payload = json.dumps({"model": "deepseek-chat", "temperature": 0.3, "max_tokens": 1800, "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": prompt}]}).encode("utf-8")
+            payload = json.dumps({"model": AI_MODEL, "temperature": 0.3, "max_tokens": 1800, "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": prompt}]}).encode("utf-8")
             req = urllib.request.Request("https://api.deepseek.com/chat/completions", data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key}, method="POST")
             try:
                 with urllib.request.urlopen(req, timeout=180) as r:
                     text = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
             except urllib.error.HTTPError as e:
-                self.send_json(502, {"error": "DeepSeek HTTP %d" % e.code})
+                detail = ""
+                try:
+                    detail = json.loads(e.read().decode("utf-8")).get("error", {}).get("message", "")
+                except Exception:
+                    pass
+                self.send_json(502, {"error": "DeepSeek HTTP %d%s" % (e.code, ": " + detail if detail else "")})
                 return
             except Exception as e:
                 self.send_json(502, {"error": "DeepSeek: %s" % e})
