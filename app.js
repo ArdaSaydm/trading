@@ -1157,6 +1157,59 @@ function renderPatterns() {
 let aiBusy = false, aiLast = null;
 const aiKey = () => S.market + ':' + S.symbol;
 const aiEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const aiInl = x => aiEsc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+function aiIdeas(lines) {
+  const ideas = [];
+  let cur = null;
+  for (const raw of lines) {
+    let l = raw.trim().replace(/\*\*/g, '');
+    if (!l) continue;
+    const num = l.match(/^(\d+)[.)]\s*(.*)/);
+    if (num) { cur = []; ideas.push(cur); l = num[2]; } else if (!cur) { cur = []; ideas.push(cur); }
+    l = l.replace(/^[-*•]\s*/, '');
+    if (l) cur.push(l);
+  }
+  return ideas.map(it => {
+    const kv = {}, rest = [];
+    for (const l of it) { const m = l.match(/^([A-Za-zÇĞİÖŞÜçğıöşü0-9 ]{2,20}):\s*(.*)$/); if (m) kv[m[1].trim().toLocaleLowerCase('tr-TR')] = m[2].trim(); else rest.push(l); }
+    const dir = kv['yön'] || '', long = /long|uzun|alım/i.test(dir) && !/short|kısa|satış/i.test(dir), note = dir.replace(/^(long|short|uzun|kısa)\s*/i, '').replace(/^\(|\)$/g, '');
+    const row = (lbl, v, cls) => v ? `<tr class="${cls || ''}"><th>${lbl}</th><td>${aiInl(v)}</td></tr>` : '';
+    return `<div class="aiidea ${long ? 'long' : 'short'}"><div class="aiih"><span class="tag ${long ? 'buy' : 'sell'}">${long ? 'Long' : 'Short'}</span>${note ? `<small>${aiInl(note)}</small>` : ''}</div><table>${row('Giriş', kv['giriş'])}${row('Stop', kv['stop'], 'down')}${row('Hedef 1', kv['hedef 1'], 'up')}${row('Hedef 2', kv['hedef 2'], 'up')}</table>${kv['gerekçe'] ? `<p>${aiInl(kv['gerekçe'])}</p>` : ''}${kv['geçersiz'] ? `<p class="inv">Geçersiz: ${aiInl(kv['geçersiz'])}</p>` : ''}${rest.map(x => `<p>${aiInl(x)}</p>`).join('')}</div>`;
+  }).join('');
+}
+function aiLevels(lines) {
+  const groups = [];
+  let g = null;
+  for (const raw of lines) {
+    const l = raw.trim().replace(/\*\*/g, '');
+    if (!l) continue;
+    const h = l.match(/^([^:]{2,30}):\s*$/);
+    if (h) { g = { t: h[1], items: [] }; groups.push(g); continue; }
+    if (!g) { g = { t: '', items: [] }; groups.push(g); }
+    g.items.push(l.replace(/^[-*•]\s*/, ''));
+  }
+  return `<div class="ailv">${groups.map(g => {
+    const cls = /destek/i.test(g.t) ? 'up' : /diren/i.test(g.t) ? 'down' : '';
+    return `<div>${g.t ? `<h5 class="${cls}">${aiEsc(g.t)}</h5>` : ''}<ul>${g.items.map(x => { const m = x.match(/^([\d.,\s–-]+\d)(.*)$/); return `<li>${m ? `<b class="num ${cls}">${aiEsc(m[1].trim())}</b> ${aiInl(m[2].trim().replace(/^\((.*)\)$/, '$1'))}` : aiInl(x)}</li>`; }).join('')}</ul></div>`;
+  }).join('')}</div>`;
+}
+function aiRender(t) {
+  const secs = [];
+  let cur = null;
+  for (const raw of String(t).split('\n')) {
+    const h = raw.trim().match(/^#{1,4}\s*(.*)/);
+    if (h) { cur = { title: h[1].replace(/\*\*/g, '').trim(), lines: [] }; secs.push(cur); continue; }
+    if (!cur) { cur = { title: '', lines: [] }; secs.push(cur); }
+    cur.lines.push(raw);
+  }
+  return `<div class="aigrid">${secs.filter(s => s.title || s.lines.some(l => l.trim())).map(s => {
+    const k = s.title.toLocaleLowerCase('tr-TR'), head = s.title ? `<h4>${aiInl(s.title)}</h4>` : '';
+    if (/fikir/.test(k)) return `<section class="aisec ai-ideas">${head}<div class="aiideas">${aiIdeas(s.lines)}</div></section>`;
+    if (/seviye/.test(k)) return `<section class="aisec ai-lv">${head}${aiLevels(s.lines)}</section>`;
+    if (/pozisyon/.test(k)) return `<section class="aisec ai-pos">${head}${aiMd(s.lines.join('\n'))}</section>`;
+    return `<section class="aisec ${/genel/.test(k) ? 'ai-gen' : /risk/.test(k) ? 'ai-risk' : ''}">${head}${aiMd(s.lines.join('\n'))}</section>`;
+  }).join('')}</div>`;
+}
 function aiMd(t) {
   const out = [];
   let ul = false;
@@ -1167,7 +1220,7 @@ function aiMd(t) {
     if (!l) continue;
     const h = l.match(/^#{1,4}\s*(.*)/);
     if (h) out.push(`<h4>${inl(h[1])}</h4>`);
-    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } out.push(`<li>${inl(li[2])}</li>`); }
+    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } out.push(`<li>${inl(li[2]).replace(/^([^:<]{2,40}):/, '<b>$1:</b>')}</li>`); }
     else out.push(`<p>${inl(l)}</p>`);
   }
   if (ul) out.push('</ul>');
@@ -1178,7 +1231,7 @@ function aiShow(r, err) {
   const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
   b.disabled = aiBusy || !!cur;
   b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Bugün yapıldı' : 'AI analizi yap';
-  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiMd(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
+  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiRender(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
 }
 async function aiLoad() {
   const k = aiKey();
@@ -1187,34 +1240,53 @@ async function aiLoad() {
   try { const r = await (await fetch('/api/ai?sym=' + encodeURIComponent(k))).json(); if (k === aiKey()) aiShow(r); }
   catch (e) { aiShow(null, 'Sunucuya ulaşılamadı.'); }
 }
+function aiPositions(f, d, price) {
+  const st = SV.trades._state ? SV.trades._state() : null, out = [];
+  if (!st) return out;
+  for (const p of st.hl.positions || []) if (p.symbol === S.symbol) out.push(`Hyperliquid ${p.side === 'long' ? 'Long' : 'Short'} · miktar ${p.qty} · giriş ${f(p.entry)} · kaldıraç ${p.lev || '-'}x · gerçekleşmemiş K/Z ${Math.round(p.upnl)} $ (${SV.pct((p.side === 'long' ? 1 : -1) * (price - p.entry) / p.entry * 100)})${p.liq ? ` · likidasyon ${f(p.liq)}` : ''}`);
+  for (const t of st.manual || []) {
+    if (t.symbol !== S.symbol) continue;
+    const left = t.qty - (t.closes || []).reduce((a, c) => a + c.q, 0);
+    if (left <= t.qty * 1e-9) continue;
+    out.push(`Elle girilen ${t.side === 'long' ? 'Long' : 'Short'} · kalan miktar ${+left.toPrecision(6)} · giriş ${f(t.entry)} · açılış ${t.t ? d(t.t) : '-'} · K/Z ${SV.pct((t.side === 'long' ? 1 : -1) * (price - t.entry) / t.entry * 100)}`);
+  }
+  for (const o of st.hl.open || []) if (o.symbol === S.symbol) out.push(`Açık emir: ${o.buy ? 'alış' : 'satış'} ${o.type}${o.reduce ? ' (sadece azalt)' : ''} · fiyat ${f(o.px)} · miktar ${o.sz}`);
+  return out;
+}
 function aiPrompt() {
   const Dd = htfRaw['1d'], W = htfRaw['1w'], M = htfRaw['1M'];
   if (htfKey !== S.market + S.symbol || !Dd || Dd.length < 60) return null;
   const n = Dd.length, last = Dd[n - 1], price = bars.length && barsKey.startsWith(S.market + S.symbol) ? bars[bars.length - 1].c : last.c, pr = SV.prec(price);
   const f = x => x == null || !isFinite(x) ? '-' : (+x).toFixed(pr), d = t => new Date(t * 1000).toISOString().slice(0, 10), nowT = Date.now() / 1000;
-  const ctx = SV.analysis.indicators(Dd), rs = a => a && a.length > 15 ? Math.round(SV.ind.rsi(a.map(b => b.c)).pop()) : '-', L = [];
-  L.push(`Sembol: ${S.symbol} (${MKTN[S.market]}). Tarih: ${d(nowT)}. Son fiyat: ${f(price)}.`);
-  L.push(`Günlük: SMA50 ${f(ctx.s50[n - 1])}, SMA200 ${f(ctx.s200[n - 1])}, RSI14 ${Math.round(ctx.rsi[n - 1])}, ATR14 ${f(ctx.atr[n - 1])}. Haftalık RSI14 ${rs(W)}, aylık RSI14 ${rs(M)}.`);
-  if (W && W.length > 100) { const c = W.map(b => b.c); L.push(`100 haftalık SMA ${f(SV.ind.sma(c, 100).pop())}, 100 haftalık EMA ${f(SV.ind.ema(c, 100).pop())}.`); }
-  if (W && W.length > 56) { const w = W.slice(-56, -1); L.push(`55 haftalık kanal: üst ${f(Math.max(...w.map(b => b.h)))}, alt ${f(Math.min(...w.map(b => b.l)))}.`); }
+  const ctx = SV.analysis.indicators(Dd), rs = a => a && a.length > 15 ? Math.round(SV.ind.rsi(a.map(b => b.c)).pop()) : '-';
+  const sec = [], add = (t, rows) => { const r = rows.filter(Boolean); if (r.length) sec.push(`### ${t}\n` + r.map(x => x.includes('\n') ? x : '- ' + x).join('\n')); };
+  add('1. Genel', [`Sembol: ${S.symbol} (${MKTN[S.market]})`, `Tarih: ${d(nowT)}`, `Son fiyat: ${f(price)}`]);
+  const ind = [`Günlük SMA50 ${f(ctx.s50[n - 1])}, SMA200 ${f(ctx.s200[n - 1])}`, `RSI14: günlük ${Math.round(ctx.rsi[n - 1])}, haftalık ${rs(W)}, aylık ${rs(M)}`, `Günlük ATR14 ${f(ctx.atr[n - 1])}`];
+  if (W && W.length > 100) { const c = W.map(b => b.c); ind.push(`100 haftalık SMA ${f(SV.ind.sma(c, 100).pop())}, EMA ${f(SV.ind.ema(c, 100).pop())}`); }
+  if (W && W.length > 56) { const w = W.slice(-56, -1); ind.push(`55 haftalık kanal: üst ${f(Math.max(...w.map(b => b.h)))}, alt ${f(Math.min(...w.map(b => b.l)))}`); }
+  add('2. Göstergeler', ind);
   const rg = SV.scen.regime(nowT);
-  if (rg) L.push(`Piyasa yönü (BTC aylık): ${rg.dir > 0 ? 'boğa' : 'ayı'}, ${rg.since} aydır. BTC günlük kapanış 200 günlük ortalamanın üstünde ve 28 günlük getiri artıda mı: ${SV.scen.btcBull(nowT) ? 'evet' : 'hayır'}.`);
+  add('3. Piyasa yönü', [rg && `BTC aylık rejim: ${rg.dir > 0 ? 'boğa' : 'ayı'}, ${rg.since} aydır`, `BTC günlük boğa şartı (kapanış > SMA200 ve 28 gün artıda): ${SV.scen.btcBull(nowT) ? 'evet' : 'hayır'}`, W && M && SV.long.warnings(W, M, W.slice(0, -1), nowT, price).map(x => x.text).join('; ')]);
   const tl = [];
   for (const [k, nm] of [['1M', 'Aylık'], ['1w', 'Haftalık'], ['1d', 'Günlük']]) for (const t of htf[k] || []) tl.push(`${nm} ${t.dir > 0 ? 'yükselen trend (destek)' : 'düşen trend (direnç)'} şu an ${f(t.at(nowT))}`);
   for (const q of htf.arcs || []) tl.push(`Parabolik ${q.kind === 'sup' ? 'destek' : 'direnç'} yayı şu an ${f(q.now)}${q.broken ? ' (kırıldı)' : ''}`);
   for (const c of htf.chan || []) tl.push(`Haftalık log ${c.dir > 0 ? 'destek' : 'direnç'} çizgisi şu an ${f(c.now)}${c.brk ? ' (kırıldı)' : ''}`);
-  for (const c of htf.keys || []) tl.push(`${c.tf || ''} uzun vadeli bant şu an ${f(c.now)} (${c.sup} kez destek, ${c.res} kez direnç${c.flip ? ', kırılmış ve geri test ediliyor' : ''})`);
-  if (idea && idea.live) { const z = idea.live; if (z.R1) tl.push(`En yakın direnç bölgesi ${f(z.R1.lo)}–${f(z.R1.hi)} (${z.R1.names.join(' + ')})`); if (z.S1) tl.push(`En yakın destek bölgesi ${f(z.S1.lo)}–${f(z.S1.hi)} (${z.S1.names.join(' + ')})`); }
-  if (tl.length) L.push('Seviyeler ve çizgiler:\n- ' + tl.join('\n- '));
-  if (W && M) { const w = SV.long.warnings(W, M, W.slice(0, -1), nowT, price); if (w.length) L.push('Uyarılar: ' + w.map(x => x.text).join('; ') + '.'); }
+  add('4. Trend çizgileri ve kanallar', tl);
+  const lv = (htf.keys || []).map(c => `${c.tf || ''} uzun vadeli bant ${f(c.now)} (${c.sup} kez destek, ${c.res} kez direnç${c.flip ? ', kırılmış ve geri test ediliyor' : ''})`);
+  if (idea && idea.live) { const z = idea.live; if (z.R1) lv.push(`En yakın direnç bölgesi ${f(z.R1.lo)}–${f(z.R1.hi)} (${z.R1.names.join(' + ')})`); if (z.S1) lv.push(`En yakın destek bölgesi ${f(z.S1.lo)}–${f(z.S1.hi)} (${z.S1.names.join(' + ')})`); }
+  add('5. Destek ve direnç', lv);
   const P = SV.patterns.detect(Dd, ctx, { pivot: 5 }).patterns.slice(-8).map(p => `${p.name} · ${PST[p.status]} · ${d(Dd[p.start].t)} → ${d(Dd[Math.min(n - 1, Math.round(p.last))].t)}${p.brk != null ? ` · kırılım ${d(Dd[Math.min(n - 1, p.brk)].t)}` : ''}${p.outlook && p.outlook.target != null ? ` · hedef ${f(p.outlook.target)}` : p.target != null ? ` · hedef ${f(p.target)}` : ''} · noktalar ${p.pts.map(q => f(q.p)).join(', ')}`);
   for (const p of htf.pats || []) P.push(`${p.tf} ${p.name} · ${PST[p.status]}${p.target != null ? ` · hedef ${f(p.target)}` : ''}`);
-  if (P.length) L.push('Formasyonlar (günlük, eskiden yeniye; üst zaman dilimi olanlar sonda):\n- ' + P.join('\n- '));
-  const lc = idea && idea.long ? idea.long : [];
-  if (lc.length) L.push('Uygulamanın uzun vade kurulumları:\n- ' + lc.map(x => `${x.name}: giriş ${f(x.entry)}, stop ${f(x.stop)}, hedefler ${x.targets.map(t => f(t.p)).join(' / ')}`).join('\n- '));
-  L.push('Günlük mumlar (tarih açılış yüksek düşük kapanış), son 120 gün:\n' + Dd.slice(-120).map(b => `${d(b.t)} ${f(b.o)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
-  if (W) L.push('Haftalık kapanışlar (tarih yüksek düşük kapanış), son 104 hafta:\n' + W.slice(-104).map(b => `${d(b.t)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
-  return L.join('\n\n');
+  add('6. Formasyonlar (günlük, eskiden yeniye; üst zaman dilimi olanlar sonda)', P);
+  const ks = [];
+  if (idea && idea.live) for (const k of ['short', 'long']) { const z = idea.live[k]; if (z && z.plan) ks.push(`Bölge ${k === 'short' ? 'Short' : 'Long'} (${TFN[S.interval]} grafik): limit ${f(z.plan.entry)}, stop ${f(z.plan.stop)}, geçmiş başarı %${Math.round(z.stats.p50 * 100)}`); }
+  for (const x of (idea && idea.long) || []) ks.push(`Uzun vade ${x.name}: giriş ${f(x.entry)}, stop ${f(x.stop)}, hedefler ${x.targets.map(t => f(t.p)).join(' / ')}`);
+  add('7. Uygulamanın kurulumları', ks);
+  const ps = aiPositions(f, d, price);
+  add('8. Açık pozisyonlarım ve emirlerim (bu sembol)', ps.length ? ps : ['Açık pozisyon ya da emir yok']);
+  sec.push('### 9. Günlük mumlar (tarih açılış yüksek düşük kapanış), son 120 gün\n' + Dd.slice(-120).map(b => `${d(b.t)} ${f(b.o)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
+  if (W) sec.push('### 10. Haftalık mumlar (tarih yüksek düşük kapanış), son 104 hafta\n' + W.slice(-104).map(b => `${d(b.t)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
+  return sec.join('\n\n');
 }
 $('aiBtn').addEventListener('click', async () => {
   if (aiBusy) return;
