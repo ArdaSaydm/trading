@@ -1165,7 +1165,13 @@ function renderPatterns() {
 let aiBusy = false, aiLast = null;
 const aiKey = () => S.market + ':' + S.symbol;
 const aiEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const aiInl = x => aiEsc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+let aiRef = 0;
+const aiNums = h => h.replace(/(^|[^\d%.,:\/-])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d{2,})(?![\d%x\/-]|[.,]\d)/g, (m, pre, num) => {
+  const c = num.includes(',') ? [+num.replace(/\./g, '').replace(',', '.')] : [+num, ...(/\.\d{3}(\.|$)/.test(num) ? [+num.replace(/\./g, '')] : [])], ok = c.filter(x => x > 0);
+  const v = !ok.length ? 0 : aiRef > 0 ? ok.sort((a, b) => Math.abs(Math.log(a / aiRef)) - Math.abs(Math.log(b / aiRef)))[0] : ok[0];
+  return v > 0 ? `${pre}<span class="cpn" data-copy="${hlPx(v)}">${num}</span>` : m;
+});
+const aiInl = x => aiNums(aiEsc(x)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 function aiIdeas(lines) {
   const ideas = [];
   let cur = null;
@@ -1308,6 +1314,7 @@ function aiCard(s, key, price) {
     <button class="btn sm" data-plan="${key}">Grafiğe çiz</button></div>`;
 }
 function aiShow(r, err) {
+  aiRef = bars.length && barsKey.startsWith(S.market + S.symbol) ? bars[bars.length - 1].c : 0;
   if (r) { aiLast = r; aiCache[aiKey()] = r; if (r.today) renderIdea(); }
   const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
   b.disabled = aiBusy;
@@ -1369,6 +1376,11 @@ function aiPrompt() {
   if (W) sec.push('### 10. Haftalık mumlar (tarih yüksek düşük kapanış), son 104 hafta\n' + W.slice(-104).map(b => `${d(b.t)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
   return sec.join('\n\n');
 }
+$('aiOut').addEventListener('click', e => {
+  const cp = e.target.closest('[data-copy]');
+  if (!cp || (window.getSelection() && !window.getSelection().isCollapsed)) return;
+  copyText(cp.dataset.copy).then(ok => { if (!ok) return; cp.classList.remove('copied'); void cp.offsetWidth; cp.classList.add('copied'); setTimeout(() => cp.classList.remove('copied'), 900); });
+});
 $('aiBtn').addEventListener('click', async () => {
   if (aiBusy) return;
   const prompt = aiPrompt(), k = aiKey();
