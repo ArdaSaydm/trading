@@ -759,7 +759,10 @@ function renderIdeaInner() {
   idea.long = lc;
   const lw = LS && LS.warn.length ? `<p class="lwarn">${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
   const lh = !LS ? '' : lc.length ? `<div class="kfull lsec"><h4>Uzun vade <span class="note">${lc.length}</span></h4>${lw}<div class="lgrid">${lc.map((x, j) => longCard(x, 'L' + j)).join('')}</div></div>` : LS.warn.length ? `<p class="kfull lwarn">Uzun vade: ${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
-  const kh = `${lh}${col('short', -1)}${col('long', 1)}`;
+  const ac = aiCards(price);
+  ac.forEach((s, j) => { idea.plans['A' + j] = { type: s.dir > 0 ? 'long' : 'short', entry: (s.lo + s.hi) / 2, stop: s.stop, target: s.t[0], days: 60 }; });
+  const aih = ac.length ? `<div class="kfull lsec"><h4>AI kurulumları <span class="note">${ac.length}</span></h4><div class="lgrid">${ac.map((s, j) => aiCard(s, 'A' + j, price)).join('')}</div></div>` : '';
+  const kh = `${aih}${lh}${col('short', -1)}${col('long', 1)}`;
   if (kh !== kb.dataset.h && !selIn(kb)) { kb.innerHTML = kh; kb.dataset.h = kh; }
   for (const d of [...box.querySelectorAll('details[data-k]'), ...kb.querySelectorAll('details[data-k]')]) if (openD.has(d.dataset.k)) d.open = true;
 }
@@ -1193,10 +1196,50 @@ function aiLevels(lines) {
     return `<div>${g.t ? `<h5 class="${cls}">${aiEsc(g.t)}</h5>` : ''}<ul>${g.items.map(x => { const m = x.match(/^([\d.,\s–-]+\d)(.*)$/); return `<li>${m ? `<b class="num ${cls}">${aiEsc(m[1].trim())}</b> ${aiInl(m[2].trim().replace(/^\((.*)\)$/, '$1'))}` : aiInl(x)}</li>`; }).join('')}</ul></div>`;
   }).join('')}</div>`;
 }
+const aiStrip = t => String(t).replace(/```json[\s\S]*?```/gi, '').replace(/```[\s\S]*?```\s*$/g, '').trim();
+function aiNum(s, ref) {
+  const out = [];
+  for (const m of String(s).matchAll(/\d[\d.,]*\d|\d/g)) {
+    const raw = m[0], c = [];
+    if (raw.includes(',')) c.push(+raw.replace(/\./g, '').replace(',', '.'));
+    else { c.push(+raw); if (/\.\d{3}(\.|$)/.test(raw)) c.push(+raw.replace(/\./g, '')); }
+    const ok = c.filter(x => x > 0);
+    if (!ok.length) continue;
+    out.push(ref > 0 ? ok.sort((a, b) => Math.abs(Math.log(a / ref)) - Math.abs(Math.log(b / ref)))[0] : ok[0]);
+  }
+  return ref > 0 ? out.filter(x => Math.abs(Math.log(x / ref)) < 1.6) : out;
+}
+function aiSetups(text, ref) {
+  const m = String(text).match(/```json\s*([\s\S]*?)```/i);
+  if (m) {
+    try {
+      const j = JSON.parse(m[1]), arr = Array.isArray(j) ? j : j.setups || [];
+      const out = arr.map(x => ({ dir: /short/i.test(x.dir) ? -1 : 1, lo: Math.min(+x.entry_lo, +x.entry_hi || +x.entry_lo), hi: Math.max(+x.entry_lo, +x.entry_hi || +x.entry_lo), stop: +x.stop, t: [+x.t1, +x.t2].filter(v => v > 0), close: /close|kapan/i.test(x.trigger || ''), note: x.note || '', invalid: x.invalid || '' })).filter(x => x.lo > 0 && x.stop > 0 && x.t.length);
+      if (out.length) return out;
+    } catch (e) {}
+  }
+  const sec = String(text).split(/^#{1,4}\s*/m).find(x => /^işlem fikir/.test(x.trim().toLocaleLowerCase('tr-TR')));
+  if (!sec) return [];
+  const ideas = [];
+  let cur = null;
+  for (const raw of sec.split('\n').slice(1)) {
+    let l = raw.trim().replace(/\*\*/g, '');
+    if (!l) continue;
+    const num = l.match(/^(\d+)[.)]\s*(.*)/);
+    if (num) { cur = {}; ideas.push(cur); l = num[2]; } else if (!cur) { cur = {}; ideas.push(cur); }
+    const kv = l.replace(/^[-*•]\s*/, '').match(/^([A-Za-zÇĞİÖŞÜçğıöşü0-9 ]{2,20}):\s*(.*)$/);
+    if (kv) cur[kv[1].trim().toLocaleLowerCase('tr-TR')] = kv[2].trim();
+  }
+  return ideas.map(k => {
+    const e = aiNum(k['giriş'] || '', ref), st = aiNum(k['stop'] || '', ref)[0], t = [aiNum(k['hedef 1'] || '', ref)[0], aiNum(k['hedef 2'] || '', ref)[0]].filter(v => v > 0);
+    const dir = /short|kısa/i.test(k['yön'] || '') ? -1 : 1;
+    return { dir, lo: e.length ? Math.min(...e) : 0, hi: e.length ? Math.max(...e) : 0, stop: st, t, close: /kapanış|kırıl|sarkma|üzerinde|altında/i.test(k['giriş'] || ''), note: k['gerekçe'] || '', invalid: k['geçersiz'] || '' };
+  }).filter(x => x.lo > 0 && x.stop > 0 && x.t.length);
+}
 function aiRender(t) {
   const secs = [];
   let cur = null;
-  for (const raw of String(t).split('\n')) {
+  for (const raw of aiStrip(t).split('\n')) {
     const h = raw.trim().match(/^#{1,4}\s*(.*)/);
     if (h) { cur = { title: h[1].replace(/\*\*/g, '').trim(), lines: [] }; secs.push(cur); continue; }
     if (!cur) { cur = { title: '', lines: [] }; secs.push(cur); }
@@ -1226,8 +1269,41 @@ function aiMd(t) {
   if (ul) out.push('</ul>');
   return out.join('');
 }
+const aiCache = {}, aiFetching = {};
+async function aiFetch(k) {
+  if (aiFetching[k]) return;
+  aiFetching[k] = true;
+  try { aiCache[k] = await (await fetch('/api/ai?sym=' + encodeURIComponent(k))).json(); if (k === aiKey()) renderIdea(); } catch (e) {}
+  aiFetching[k] = false;
+}
+function aiCards(price) {
+  const r = aiCache[aiKey()];
+  if (!r) { aiFetch(aiKey()); return []; }
+  const x = r.today || r.last;
+  if (!x) return [];
+  return aiSetups(x.text, price).map(s => ({ ...s, day: x.day, created: x.created, today: !!r.today }));
+}
+function aiCard(s, key, price) {
+  const lg = s.dir > 0, mid = (s.lo + s.hi) / 2, pc = v => SV.pct((v / mid - 1) * 100), inside = price >= s.lo * 0.998 && price <= s.hi * 1.002;
+  const hitT = s.t.findIndex(t => lg ? price >= t : price <= t), past = lg ? price <= s.stop : price >= s.stop;
+  const dist = lg ? (price > s.hi ? (price - s.hi) / price : (s.lo - price) / price) : (price < s.lo ? (s.lo - price) / price : (price - s.hi) / price);
+  const st = past ? ['off', 'Fiyat stop seviyesinin ötesinde'] : hitT >= 0 && !inside ? ['off', `Fiyat hedef ${hitT + 1} seviyesini geçti`] : inside ? ['go', s.close ? 'Fiyat tetik seviyesinde · kapanış bekleniyor' : 'Fiyat giriş bölgesinde']
+    : s.close ? ['wait', `Bekleniyor · ${SV.fmt(lg ? s.hi : s.lo)} ${lg ? 'üstünde' : 'altında'} kapanış (${SV.pct((lg ? s.hi - price : price - s.lo) / price * 100).replace('+', '')} uzakta)`]
+    : ['wait', `${dist <= 0.012 ? 'Yaklaşıyor' : 'Bekleniyor'} · limit ${lg ? 'alış' : 'satış'} ${SV.pct(dist * 100).replace('+', '')} uzakta`];
+  const when = s.today ? 'bugün' + (s.created ? ' ' + new Date(s.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : s.day;
+  const tr = (lbl, v, cls) => `<tr class="${cls || ''}"><th>${lbl}</th><td class="num cp" data-copy="${hlPx(v)}">${hlPx(v).replace('.', ',')}</td><td class="num">${pc(v)}</td></tr>`;
+  return `<div class="plan ${lg ? 'long' : 'short'} aipl">
+    <h3>${lg ? 'Long' : 'Short'} · AI <span class="tier mid">DeepSeek · ${aiEsc(when)}</span></h3>
+    <p class="st ${st[0]}">${st[1]}</p>
+    ${s.note ? `<p class="zn">${aiEsc(s.note)}</p>` : ''}${s.invalid ? `<p class="meta">Geçersiz: ${aiEsc(s.invalid)}</p>` : ''}
+    <table class="lvt"><thead><tr><th></th><th>Fiyat</th><th>Girişe göre</th></tr></thead><tbody>
+      <tr><th>${s.close ? 'Tetik' : 'Giriş'}</th><td class="num cp" data-copy="${hlPx(mid)}">${s.hi > s.lo ? `${hlPx(s.lo).replace('.', ',')}–${hlPx(s.hi).replace('.', ',')}` : hlPx(mid).replace('.', ',')}</td><td></td></tr>
+      ${tr('Stop', s.stop, 'down')}${s.t.map((t, k) => tr('Hedef ' + (k + 1), t, 'up')).join('')}
+    </tbody></table>
+    <button class="btn sm" data-plan="${key}">Grafiğe çiz</button></div>`;
+}
 function aiShow(r, err) {
-  if (r) aiLast = r;
+  if (r) { aiLast = r; aiCache[aiKey()] = r; if (r.today) renderIdea(); }
   const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
   b.disabled = aiBusy;
   b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Yeniden analiz et' : 'AI analizi yap';

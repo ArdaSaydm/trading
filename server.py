@@ -42,7 +42,11 @@ AI_SYSTEM = (
     "kâr alma seviyeleri ve stop önerisi; açık emirler mantıklı mı. Pozisyon yoksa tek cümleyle belirt), "
     "'## Zamanlama' (yeni pozisyon açmak için beklenecek tetikleyiciler ve yaklaşık zaman, pozisyonu kapatma sinyalleri, 2-4 madde), "
     "'## Riskler' (1-3 madde). Önemli seviyelerde 'Destekler:' ve 'Dirençler:' alt başlıkları altında her satır fiyatla başlasın. "
-    "Long ve Short kelimelerini Türkçeye çevirme. Toplam 350-550 kelime."
+    "Long ve Short kelimelerini Türkçeye çevirme. Toplam 350-550 kelime. "
+    "En sona, metnin dışında, işlem fikirlerini makine için bir ```json kod bloğu olarak ekle: "
+    "{\"setups\":[{\"dir\":\"long\" ya da \"short\",\"entry_lo\":sayı,\"entry_hi\":sayı,\"stop\":sayı,\"t1\":sayı,\"t2\":sayı,"
+    "\"trigger\":\"limit\" ya da \"close\" (belirli bir seviyenin üstünde/altında kapanış bekleniyorsa close),\"note\":\"kısa gerekçe\",\"invalid\":\"geçersizlik koşulu\"}]}. "
+    "Sayılar düz sayı olsun (binlik ayırıcı yok, ondalık ayırıcı nokta). Tek seviyeli girişte entry_lo ve entry_hi aynı olsun."
 )
 
 
