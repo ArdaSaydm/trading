@@ -758,10 +758,13 @@ function renderIdeaInner() {
   lc.forEach((x, j) => { idea.plans['L' + j] = { type: 'long', entry: x.entry, stop: x.stop, target: x.targets[0].p, days: 365 }; });
   idea.long = lc;
   const lw = LS && LS.warn.length ? `<p class="lwarn">${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
-  const lh = !LS ? '' : lc.length ? `<div class="kfull lsec"><h4>Uzun vade <span class="note">${lc.length}</span></h4>${lw}<div class="lgrid">${lc.map((x, j) => longCard(x, 'L' + j)).join('')}</div></div>` : LS.warn.length ? `<p class="kfull lwarn">Uzun vade: ${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
+  const ko = SV.store.get('seviye.kurAcik', { ai: false, long: true });
+  const ksec = (k, title, n, inner, extra) => `<div class="kfull lsec"><h4><button class="whead" data-kt="${k}" aria-expanded="${!!ko[k]}"><span class="wcaret" aria-hidden="true">${ko[k] ? '▾' : '▸'}</span> ${title} <span class="note">${n}</span></button></h4>${ko[k] ? (extra || '') + inner : ''}</div>`;
+  const cols = items => `<div class="kurcols"><div class="kcol short">${items.filter(x => x.dir < 0).map(x => x.h).join('')}</div><div class="kcol long">${items.filter(x => x.dir > 0).map(x => x.h).join('')}</div></div>`;
+  const lh = !LS ? '' : lc.length ? ksec('long', 'Uzun vade', lc.length, cols(lc.map((x, j) => ({ dir: 1, h: longCard(x, 'L' + j) }))), lw) : LS.warn.length ? `<p class="kfull lwarn">Uzun vade: ${LS.warn.map(w => w.text).join(' · ')}</p>` : '';
   const ac = aiCards(price);
   ac.forEach((s, j) => { idea.plans['A' + j] = { type: s.dir > 0 ? 'long' : 'short', entry: (s.lo + s.hi) / 2, stop: s.stop, target: s.t[0], days: 60 }; });
-  const aih = ac.length ? `<div class="kfull lsec"><h4>AI kurulumları <span class="note">${ac.length}</span></h4><div class="lgrid">${ac.map((s, j) => aiCard(s, 'A' + j, price)).join('')}</div></div>` : '';
+  const aih = ac.length ? ksec('ai', 'AI kurulumları', ac.length, cols(ac.map((s, j) => ({ dir: s.dir, h: aiCard(s, 'A' + j, price) })))) : '';
   const kh = `${aih}${lh}${col('short', -1)}${col('long', 1)}`;
   if (kh !== kb.dataset.h && !selIn(kb)) { kb.innerHTML = kh; kb.dataset.h = kh; }
   for (const d of [...box.querySelectorAll('details[data-k]'), ...kb.querySelectorAll('details[data-k]')]) if (openD.has(d.dataset.k)) d.open = true;
@@ -853,6 +856,8 @@ $('notifyBtn').addEventListener('click', async () => {
 });
 
 const ideaClick = e => {
+  const kt = e.target.closest('[data-kt]');
+  if (kt) { const o = SV.store.get('seviye.kurAcik', { ai: false, long: true }); o[kt.dataset.kt] = !o[kt.dataset.kt]; SV.store.set('seviye.kurAcik', o); renderIdea(); return; }
   const cp = e.target.closest('[data-copy]');
   if (cp && !selIn(cp.closest('table') || cp)) { copyText(cp.dataset.copy).then(ok => { if (!ok) return; cp.classList.remove('copied'); void cp.offsetWidth; cp.classList.add('copied'); setTimeout(() => cp.classList.remove('copied'), 900); }); return; }
   const og = e.target.closest('[data-oi]');
@@ -1297,7 +1302,7 @@ function aiCard(s, key, price) {
     <p class="st ${st[0]}">${st[1]}</p>
     ${s.note ? `<p class="zn">${aiEsc(s.note)}</p>` : ''}${s.invalid ? `<p class="meta">Geçersiz: ${aiEsc(s.invalid)}</p>` : ''}
     <table class="lvt"><thead><tr><th></th><th>Fiyat</th><th>Girişe göre</th></tr></thead><tbody>
-      <tr><th>${s.close ? 'Tetik' : 'Giriş'}</th><td class="num cp" data-copy="${hlPx(mid)}">${s.hi > s.lo ? `${hlPx(s.lo).replace('.', ',')}–${hlPx(s.hi).replace('.', ',')}` : hlPx(mid).replace('.', ',')}</td><td></td></tr>
+      ${s.hi > s.lo * 1.0005 ? (lg ? [s.hi, s.lo] : [s.lo, s.hi]).map((v, k) => `<tr><th>${s.close ? 'Tetik' : 'Giriş'} ${k + 1}</th><td class="num cp" data-copy="${hlPx(v)}">${hlPx(v).replace('.', ',')}</td><td class="num">${pc(v)}</td></tr>`).join('') : `<tr><th>${s.close ? 'Tetik' : 'Giriş'}</th><td class="num cp" data-copy="${hlPx(mid)}">${hlPx(mid).replace('.', ',')}</td><td></td></tr>`}
       ${tr('Stop', s.stop, 'down')}${s.t.map((t, k) => tr('Hedef ' + (k + 1), t, 'up')).join('')}
     </tbody></table>
     <button class="btn sm" data-plan="${key}">Grafiğe çiz</button></div>`;
