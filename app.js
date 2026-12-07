@@ -304,6 +304,7 @@ async function load() {
     if (pendingFocus && pendingFocus.key === S.market + S.symbol) { showRange(pendingFocus.t0, pendingFocus.t1); pendingFocus = null; }
     hideMsg();
     header();
+    if (SV.trades.tab() === 'ai') aiLoad();
     setLive('wait', 'Canlı akışa bağlanıyor');
     connectWs(my);
     loadHtf();
@@ -1153,6 +1154,81 @@ function renderPatterns() {
   const tb = $('tradesTabs').querySelector('[data-v="pat"]'), np = act.length + (S.layers.patHtf && htf.pats ? htf.pats.length : 0);
   if (tb) tb.textContent = np ? `Formasyonlar (${np})` : 'Formasyonlar';
 }
+let aiBusy = false, aiLast = null;
+const aiKey = () => S.market + ':' + S.symbol;
+const aiEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function aiMd(t) {
+  const out = [];
+  let ul = false;
+  for (const raw of String(t).split('\n')) {
+    const l = raw.trim(), inl = x => aiEsc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const li = l.match(/^([-*•]|\d+[.)])\s+(.*)/);
+    if (!li && ul) { out.push('</ul>'); ul = false; }
+    if (!l) continue;
+    const h = l.match(/^#{1,4}\s*(.*)/);
+    if (h) out.push(`<h4>${inl(h[1])}</h4>`);
+    else if (li) { if (!ul) { out.push('<ul>'); ul = true; } out.push(`<li>${inl(li[2])}</li>`); }
+    else out.push(`<p>${inl(l)}</p>`);
+  }
+  if (ul) out.push('</ul>');
+  return out.join('');
+}
+function aiShow(r, err) {
+  if (r) aiLast = r;
+  const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
+  b.disabled = aiBusy || !!cur;
+  b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Bugün yapıldı' : 'AI analizi yap';
+  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiMd(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
+}
+async function aiLoad() {
+  const k = aiKey();
+  $('aiSym').textContent = `· ${S.symbol} 1G`;
+  aiLast = null;
+  try { const r = await (await fetch('/api/ai?sym=' + encodeURIComponent(k))).json(); if (k === aiKey()) aiShow(r); }
+  catch (e) { aiShow(null, 'Sunucuya ulaşılamadı.'); }
+}
+function aiPrompt() {
+  const Dd = htfRaw['1d'], W = htfRaw['1w'], M = htfRaw['1M'];
+  if (htfKey !== S.market + S.symbol || !Dd || Dd.length < 60) return null;
+  const n = Dd.length, last = Dd[n - 1], price = bars.length && barsKey.startsWith(S.market + S.symbol) ? bars[bars.length - 1].c : last.c, pr = SV.prec(price);
+  const f = x => x == null || !isFinite(x) ? '-' : (+x).toFixed(pr), d = t => new Date(t * 1000).toISOString().slice(0, 10), nowT = Date.now() / 1000;
+  const ctx = SV.analysis.indicators(Dd), rs = a => a && a.length > 15 ? Math.round(SV.ind.rsi(a.map(b => b.c)).pop()) : '-', L = [];
+  L.push(`Sembol: ${S.symbol} (${MKTN[S.market]}). Tarih: ${d(nowT)}. Son fiyat: ${f(price)}.`);
+  L.push(`Günlük: SMA50 ${f(ctx.s50[n - 1])}, SMA200 ${f(ctx.s200[n - 1])}, RSI14 ${Math.round(ctx.rsi[n - 1])}, ATR14 ${f(ctx.atr[n - 1])}. Haftalık RSI14 ${rs(W)}, aylık RSI14 ${rs(M)}.`);
+  if (W && W.length > 100) { const c = W.map(b => b.c); L.push(`100 haftalık SMA ${f(SV.ind.sma(c, 100).pop())}, 100 haftalık EMA ${f(SV.ind.ema(c, 100).pop())}.`); }
+  if (W && W.length > 56) { const w = W.slice(-56, -1); L.push(`55 haftalık kanal: üst ${f(Math.max(...w.map(b => b.h)))}, alt ${f(Math.min(...w.map(b => b.l)))}.`); }
+  const rg = SV.scen.regime(nowT);
+  if (rg) L.push(`Piyasa yönü (BTC aylık): ${rg.dir > 0 ? 'boğa' : 'ayı'}, ${rg.since} aydır. BTC günlük kapanış 200 günlük ortalamanın üstünde ve 28 günlük getiri artıda mı: ${SV.scen.btcBull(nowT) ? 'evet' : 'hayır'}.`);
+  const tl = [];
+  for (const [k, nm] of [['1M', 'Aylık'], ['1w', 'Haftalık'], ['1d', 'Günlük']]) for (const t of htf[k] || []) tl.push(`${nm} ${t.dir > 0 ? 'yükselen trend (destek)' : 'düşen trend (direnç)'} şu an ${f(t.at(nowT))}`);
+  for (const q of htf.arcs || []) tl.push(`Parabolik ${q.kind === 'sup' ? 'destek' : 'direnç'} yayı şu an ${f(q.now)}${q.broken ? ' (kırıldı)' : ''}`);
+  for (const c of htf.chan || []) tl.push(`Haftalık log ${c.dir > 0 ? 'destek' : 'direnç'} çizgisi şu an ${f(c.now)}${c.brk ? ' (kırıldı)' : ''}`);
+  for (const c of htf.keys || []) tl.push(`${c.tf || ''} uzun vadeli bant şu an ${f(c.now)} (${c.sup} kez destek, ${c.res} kez direnç${c.flip ? ', kırılmış ve geri test ediliyor' : ''})`);
+  if (idea && idea.live) { const z = idea.live; if (z.R1) tl.push(`En yakın direnç bölgesi ${f(z.R1.lo)}–${f(z.R1.hi)} (${z.R1.names.join(' + ')})`); if (z.S1) tl.push(`En yakın destek bölgesi ${f(z.S1.lo)}–${f(z.S1.hi)} (${z.S1.names.join(' + ')})`); }
+  if (tl.length) L.push('Seviyeler ve çizgiler:\n- ' + tl.join('\n- '));
+  if (W && M) { const w = SV.long.warnings(W, M, W.slice(0, -1), nowT, price); if (w.length) L.push('Uyarılar: ' + w.map(x => x.text).join('; ') + '.'); }
+  const P = SV.patterns.detect(Dd, ctx, { pivot: 5 }).patterns.slice(-8).map(p => `${p.name} · ${PST[p.status]} · ${d(Dd[p.start].t)} → ${d(Dd[Math.min(n - 1, Math.round(p.last))].t)}${p.brk != null ? ` · kırılım ${d(Dd[Math.min(n - 1, p.brk)].t)}` : ''}${p.outlook && p.outlook.target != null ? ` · hedef ${f(p.outlook.target)}` : p.target != null ? ` · hedef ${f(p.target)}` : ''} · noktalar ${p.pts.map(q => f(q.p)).join(', ')}`);
+  for (const p of htf.pats || []) P.push(`${p.tf} ${p.name} · ${PST[p.status]}${p.target != null ? ` · hedef ${f(p.target)}` : ''}`);
+  if (P.length) L.push('Formasyonlar (günlük, eskiden yeniye; üst zaman dilimi olanlar sonda):\n- ' + P.join('\n- '));
+  const lc = idea && idea.long ? idea.long : [];
+  if (lc.length) L.push('Uygulamanın uzun vade kurulumları:\n- ' + lc.map(x => `${x.name}: giriş ${f(x.entry)}, stop ${f(x.stop)}, hedefler ${x.targets.map(t => f(t.p)).join(' / ')}`).join('\n- '));
+  L.push('Günlük mumlar (tarih açılış yüksek düşük kapanış), son 120 gün:\n' + Dd.slice(-120).map(b => `${d(b.t)} ${f(b.o)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
+  if (W) L.push('Haftalık kapanışlar (tarih yüksek düşük kapanış), son 104 hafta:\n' + W.slice(-104).map(b => `${d(b.t)} ${f(b.h)} ${f(b.l)} ${f(b.c)}`).join('\n'));
+  return L.join('\n\n');
+}
+$('aiBtn').addEventListener('click', async () => {
+  if (aiBusy) return;
+  const prompt = aiPrompt(), k = aiKey();
+  if (!prompt) { aiShow(null, 'Günlük veri yükleniyor, birkaç saniye sonra tekrar dene.'); return; }
+  aiBusy = true; aiShow();
+  try {
+    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sym: k, prompt }) });
+    const j = await r.json().catch(() => ({}));
+    aiBusy = false;
+    if (k !== aiKey()) return;
+    if (!r.ok) aiShow(null, j.error || 'Analiz yapılamadı (HTTP ' + r.status + ').'); else aiShow(j);
+  } catch (e) { aiBusy = false; aiShow(null, 'Sunucuya ulaşılamadı.'); }
+});
 $('pats').addEventListener('click', e => {
   if (e.target.closest('button[data-hp]')) { overlay.invalidate(); return; }
   const b = e.target.closest('button[data-p]');
@@ -1450,7 +1526,7 @@ SV.trades.init({
   goTo: (m, s) => go(m, s),
   focus: focusTrade,
   resized: () => overlay.invalidate(),
-  onTab: t => { if (t === 'not') markRead(); }
+  onTab: t => { if (t === 'not') markRead(); if (t === 'ai') aiLoad(); }
 });
 renderNotes();
 $('bellBtn').addEventListener('click', () => SV.trades.show('not'));

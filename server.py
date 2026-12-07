@@ -28,12 +28,35 @@ CMC_IDS = {"825", "3408"}
 YF_I = {"5m", "15m", "60m", "1d", "1wk", "1mo"}
 YF_R = {"5d", "1mo", "2y", "60d", "730d", "max"}
 CG_LOCK = threading.Lock()
+AI_LOCK = threading.Lock()
+AI_SYSTEM = (
+    "Sen deneyimli bir teknik analistsin. Kullanıcı kripto, hisse ve göstergeleri 2 ay ile 1 yıl arası tutar; "
+    "hedeflerini sabit yüzdeyle değil dirençlere, trend çizgilerine ve formasyon hedeflerine göre belirler. "
+    "Sana bir grafiğin günlük verisi, göstergeleri, formasyonları ve önemli seviyeleri verilecek. "
+    "Kısa ve net Türkçe yaz, sadece verilen verilere dayan, fiyat uydurma. Uyarı ya da yatırım tavsiyesi notu ekleme. "
+    "Biçim: '## Genel görünüm' (2-3 cümle), '## Formasyonlar' (en önemlileri, durumları ve hedefleri), "
+    "'## Önemli seviyeler' (destek ve dirençler, kısa madde), '## İşlem fikirleri' (en fazla 3; her biri için yön, giriş, stop, hedef 1 ve hedef 2, kısa gerekçe, "
+    "fikrin geçersiz olacağı durum), '## Riskler' (1-3 madde). Toplam 250-400 kelime."
+)
 
 
 def db():
     con = sqlite3.connect(DB)
     con.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT DEFAULT CURRENT_TIMESTAMP)")
+    con.execute("CREATE TABLE IF NOT EXISTS ai (sym TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (sym, day))")
     return con
+
+
+def today():
+    return time.strftime("%Y-%m-%d")
+
+
+def ai_rows(sym):
+    with LOCK, db() as con:
+        cur = con.execute("SELECT day, text, created FROM ai WHERE sym = ? AND day = ?", (sym, today())).fetchone()
+        last = con.execute("SELECT day, text, created FROM ai WHERE sym = ? ORDER BY day DESC LIMIT 1", (sym,)).fetchone()
+    pack = lambda r: {"day": r[0], "text": r[1], "created": r[2]} if r else None
+    return {"day": today(), "today": pack(cur), "last": pack(last)}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -80,6 +103,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path.split("?")[0] == "/api/cg":
             self.send_cg()
+            return
+        if self.path.split("?")[0] == "/api/ai":
+            sym = (parse_qs(urlparse(self.path).query).get("sym") or [""])[0]
+            if not sym or len(sym) > 40:
+                self.send_json(400, {"error": "bad request"})
+                return
+            self.send_json(200, ai_rows(sym))
             return
         if self.path in ("/", ""):
             self.path = "/seviye.html"
@@ -177,7 +207,51 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_ai(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if length > 200000:
+            self.send_json(400, {"error": "bad request"})
+            return
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            sym, prompt = str(body.get("sym") or ""), str(body.get("prompt") or "")
+        except (ValueError, AttributeError):
+            self.send_json(400, {"error": "invalid json"})
+            return
+        if not sym or len(sym) > 40 or not prompt:
+            self.send_json(400, {"error": "bad request"})
+            return
+        with AI_LOCK:
+            rows = ai_rows(sym)
+            if rows["today"]:
+                self.send_json(200, {**rows, "cached": True})
+                return
+            key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+            if not key:
+                self.send_json(500, {"error": "DEEPSEEK_API_KEY tanımlı değil"})
+                return
+            payload = json.dumps({"model": "deepseek-chat", "temperature": 0.3, "max_tokens": 1800, "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": prompt}]}).encode("utf-8")
+            req = urllib.request.Request("https://api.deepseek.com/chat/completions", data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    text = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
+            except urllib.error.HTTPError as e:
+                self.send_json(502, {"error": "DeepSeek HTTP %d" % e.code})
+                return
+            except Exception as e:
+                self.send_json(502, {"error": "DeepSeek: %s" % e})
+                return
+            if not text:
+                self.send_json(502, {"error": "DeepSeek boş yanıt verdi"})
+                return
+            with LOCK, db() as con:
+                con.execute("INSERT OR IGNORE INTO ai (sym, day, text) VALUES (?, ?, ?)", (sym, today(), text))
+            self.send_json(200, ai_rows(sym))
+
     def do_POST(self):
+        if self.path == "/api/ai":
+            self.send_ai()
+            return
         if self.path != "/api/hl":
             self.send_json(404, {"error": "not found"})
             return

@@ -327,6 +327,7 @@ SV.trades = (() => {
     $('notView').hidden = t !== 'not';
     $('kurView').hidden = t !== 'kur';
     $('patView').hidden = t !== 'pat';
+    $('aiView').hidden = t !== 'ai';
     $('anaView').hidden = t !== 'ana';
     $('tradesTotal').hidden = t !== 'pos';
     if (!open && !quiet) { open = true; SV.store.set('seviye.islemlerAcik', true); $('tradesToggle').textContent = '▾'; applyHeight(); }
@@ -527,7 +528,7 @@ SV.trades = (() => {
     SV.history.init({ focus: D.focus, redraw: D.resized });
     initResize();
     tabNow = SV.store.get('seviye.islemSekme', 'pos');
-    setTab(['pos', 'ord', 'hist', 'ana', 'pat', 'kur', 'not'].includes(tabNow) ? tabNow : 'pos', true);
+    setTab(['pos', 'ord', 'hist', 'ana', 'pat', 'ai', 'kur', 'not'].includes(tabNow) ? tabNow : 'pos', true);
     $('ordView').addEventListener('click', e => { const b = e.target.closest('[data-ogo]'); if (!b) return; const m = mapCoin(b.dataset.ogo); if (m) D.goTo(m.market, m.symbol); });
     $('ordView').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const b = e.target.closest('[data-ogo]'); if (!b) return; const m = mapCoin(b.dataset.ogo); if (m) D.goTo(m.market, m.symbol); });
     if (hl.address) { SV.history.setAddress(hl.address); refreshHL(); hlTimer = setInterval(refreshHL, 8000); }
