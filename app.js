@@ -1204,7 +1204,7 @@ function aiLevels(lines) {
   }
   return `<div class="ailv">${groups.map(g => {
     const cls = /destek/i.test(g.t) ? 'up' : /diren/i.test(g.t) ? 'down' : '';
-    return `<div>${g.t ? `<h5 class="${cls}">${aiEsc(g.t)}</h5>` : ''}<ul>${g.items.map(x => { const m = x.match(/^([\d.,\s–-]+\d)(.*)$/); return `<li>${m ? `<b class="num ${cls}">${aiEsc(m[1].trim())}</b> ${aiInl(m[2].trim().replace(/^\((.*)\)$/, '$1'))}` : aiInl(x)}</li>`; }).join('')}</ul></div>`;
+    return `<div>${g.t ? `<h5 class="${cls}">${aiEsc(g.t)}</h5>` : ''}<ul>${g.items.map(x => { const m = x.match(/^([\d.,\s–-]+\d)(.*)$/); return `<li>${m ? `<b class="num ${cls}">${aiNums(aiEsc(m[1].trim()))}</b> ${aiInl(m[2].trim().replace(/^\((.*)\)$/, '$1'))}` : aiInl(x)}</li>`; }).join('')}</ul></div>`;
   }).join('')}</div>`;
 }
 const aiStrip = t => String(t).replace(/```json[\s\S]*?```/gi, '').replace(/```[\s\S]*?```\s*$/g, '').trim();
