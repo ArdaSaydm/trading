@@ -1166,7 +1166,7 @@ let aiBusy = false, aiLast = null;
 const aiKey = () => S.market + ':' + S.symbol;
 const aiEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let aiRef = 0;
-const aiNums = h => h.replace(/(^|[^\d%.,:\/-])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d{2,})(?![\d%x\/-]|[.,]\d)/g, (m, pre, num) => {
+const aiNums = h => h.replace(/(^|[^\d%.,:\/#&-])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d{2,})(?![\d%x\/-]|[.,]\d)/g, (m, pre, num) => {
   const c = num.includes(',') ? [+num.replace(/\./g, '').replace(',', '.')] : [+num, ...(/\.\d{3}(\.|$)/.test(num) ? [+num.replace(/\./g, '')] : [])], ok = c.filter(x => x > 0);
   const v = !ok.length ? 0 : aiRef > 0 ? ok.sort((a, b) => Math.abs(Math.log(a / aiRef)) - Math.abs(Math.log(b / aiRef)))[0] : ok[0];
   return v > 0 ? `${pre}<span class="cpn" data-copy="${hlPx(v)}">${num}</span>` : m;
