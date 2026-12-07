@@ -1164,6 +1164,7 @@ function renderPatterns() {
 }
 let aiBusy = false, aiLast = null;
 const aiKey = () => S.market + ':' + S.symbol;
+const aiAgo = day => { const d = Math.round((Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(day)) / 864e5); return d <= 0 ? day : `${day} · ${d} gün önce`; };
 const aiEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let aiRef = 0;
 const aiNums = h => h.replace(/(^|[^\d%.,:\/#&-])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d{2,})(?![\d%x\/-]|[.,]\d)/g, (m, pre, num) => {
@@ -1301,7 +1302,7 @@ function aiCard(s, key, price) {
   const st = past ? ['off', 'Fiyat stop seviyesinin ötesinde'] : hitT >= 0 && !inside ? ['off', `Fiyat hedef ${hitT + 1} seviyesini geçti`] : inside ? ['go', s.close ? 'Fiyat tetik seviyesinde · kapanış bekleniyor' : 'Fiyat giriş bölgesinde']
     : s.close ? ['wait', `Bekleniyor · ${SV.fmt(lg ? s.hi : s.lo)} ${lg ? 'üstünde' : 'altında'} kapanış (${SV.pct((lg ? s.hi - price : price - s.lo) / price * 100).replace('+', '')} uzakta)`]
     : ['wait', `${dist <= 0.012 ? 'Yaklaşıyor' : 'Bekleniyor'} · limit ${lg ? 'alış' : 'satış'} ${SV.pct(dist * 100).replace('+', '')} uzakta`];
-  const when = s.today ? 'bugün' + (s.created ? ' ' + new Date(s.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : s.day;
+  const when = s.today ? 'bugün' + (s.created ? ' ' + new Date(s.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : aiAgo(s.day);
   const tr = (lbl, v, cls) => `<tr class="${cls || ''}"><th>${lbl}</th><td class="num cp" data-copy="${hlPx(v)}">${hlPx(v).replace('.', ',')}</td><td class="num">${pc(v)}</td></tr>`;
   return `<div class="plan ${lg ? 'long' : 'short'} aipl">
     <h3>${lg ? 'Long' : 'Short'} · AI <span class="tier mid">DeepSeek · ${aiEsc(when)}</span></h3>
@@ -1319,7 +1320,7 @@ function aiShow(r, err) {
   const cur = aiLast && aiLast.today, x = cur || (aiLast && aiLast.last), b = $('aiBtn');
   b.disabled = aiBusy;
   b.textContent = aiBusy ? 'Analiz ediliyor…' : cur ? 'Yeniden analiz et' : 'AI analizi yap';
-  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' + (x.created ? ' · ' + new Date(x.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : 'Son analiz · ' + x.day} · DeepSeek · günlük grafik</p>${aiRender(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
+  $('aiOut').innerHTML = (err ? `<p class="aierr">${aiEsc(err)}</p>` : '') + (x ? `<p class="note">${cur ? 'Bugünkü analiz' + (x.created ? ' · ' + new Date(x.created.replace(' ', 'T') + 'Z').toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '') : 'Son analiz · ' + aiAgo(x.day)} · DeepSeek · günlük grafik</p>${aiRender(x.text)}` : aiBusy ? '' : '<p class="empty">Bu grafik için henüz analiz yok.</p>');
 }
 async function aiLoad() {
   const k = aiKey();
